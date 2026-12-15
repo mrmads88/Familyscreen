@@ -124,8 +124,14 @@ Tavlen bestiller aldrig: bestilling, betaling og leveringstid vælges i Nemlig-a
 - **Oplåsning af biler** kræver PIN. Låsning gør ikke.
 - **Pauseskærm** med stort ur, vejrudsigt og børnenes status efter et par minutter. Den flytter sig langsomt, så skærmen ikke brænder ind.
 
-### Data
-Alt gemmes lokalt i skærmens browser. Tag en **backup** under *Forældre → Skærm & backup* en gang imellem.
+### Data og flere skærme
+Når tavlen er forbundet til Home Assistant, deles børn, opgaver, stjerner, belønninger og de fleste indstillinger mellem **alle skærme, der bruger en adgangsnøgle fra samme HA-bruger** (fx køkkenskærmen og en iPad). En ændring på én skærm ses med det samme på de andre. Data ligger i Home Assistants egne brugerdata og kommer derfor også med i HA's backups.
+- Adressen og nøglen til HA, lyd, lette effekter og pauseskærm gælder kun den enkelte skærm.
+- Uden forbindelse gemmer skærmen ændringerne selv og deler dem, når forbindelsen er tilbage. Ændrer to skærme samtidig, flettes det: stjerner lægges sammen, og nye børn, opgaver og klarede opgaver fra begge beholdes.
+- **Den første skærm**, der forbindes efter opdateringen, lægger sine data op. De næste skærme henter dem og gemmer deres egne data som en kopi. Viser det sig, at det var den forkerte skærm, der kom først: tryk *Brug denne skærms data på alle skærme* under *Forældre → Skærm & backup* på den skærm, der har de rigtige data.
+- Delingen kan slås fra pr. skærm samme sted.
+
+Tag en **backup** under *Forældre → Skærm & backup* en gang imellem.
 
 ---
 

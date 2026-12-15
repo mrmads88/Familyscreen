@@ -24,6 +24,7 @@ class HAClient extends HABase {
     this.token = token.trim();
     this.mid = 1;
     this.pending = new Map();
+    this.handlers = new Map(); // abonnementer: besked-id → funktion der får hændelserne
     this.retry = 0;
     this.isDemo = false;
   }
@@ -44,6 +45,7 @@ class HAClient extends HABase {
       if (this.closed) return;
       this.pending.forEach(p => p.rej(new Error('Forbindelsen blev afbrudt')));
       this.pending.clear();
+      this.handlers.clear();
       if (this.status !== 'auth_invalid') {
         this.status = 'disconnected';
         const delay = Math.min(30000, 2000 * 2 ** this.retry++);
@@ -91,6 +93,8 @@ class HAClient extends HABase {
         this.pending.delete(m.id);
         m.success ? p.res(m.result) : p.rej(new Error(m.error?.message || 'Ukendt fejl fra Home Assistant'));
       }
+    } else if (m.type === 'event' && this.handlers.has(m.id)) {
+      try { this.handlers.get(m.id)(m.event); } catch (e) { console.error(e); }
     } else if (m.type === 'event' && m.event?.event_type === 'state_changed') {
       const { entity_id, new_state } = m.event.data;
       if (new_state) this.states[entity_id] = new_state; else delete this.states[entity_id];
@@ -98,13 +102,16 @@ class HAClient extends HABase {
     }
   }
 
-  send(msg) {
+  // onEvent: til abonnementer (fx frontend/subscribe_user_data) – får hver hændelse med samme id
+  send(msg, onEvent) {
     return new Promise((res, rej) => {
       if (!this.ws || this.ws.readyState !== 1) return rej(new Error('Ikke forbundet til Home Assistant'));
       const id = this.mid++;
-      this.pending.set(id, { res, rej });
+      const fail = e => { this.handlers.delete(id); rej(e); };
+      if (onEvent) this.handlers.set(id, onEvent); // før afsendelse: HA sender første hændelse før svaret
+      this.pending.set(id, { res, rej: fail });
       this.ws.send(JSON.stringify({ ...msg, id }));
-      setTimeout(() => { if (this.pending.has(id)) { this.pending.delete(id); rej(new Error('Home Assistant svarede ikke')); } }, 15000);
+      setTimeout(() => { if (this.pending.has(id)) { this.pending.delete(id); fail(new Error('Home Assistant svarede ikke')); } }, 15000);
     });
   }
 

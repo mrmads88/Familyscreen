@@ -728,6 +728,7 @@ input[type=color] { width: 3.2rem; height: 3rem; padding: .2rem; border-radius: 
 .status.auth_invalid, .status.error, .status.disconnected { color: var(--bad); }
 .err { color: #ffb3c2; margin: 0; font-size: .9rem; }
 .warn-t { color: var(--warn); }
+.ok-t { color: var(--good); }
 .car-form { padding: 1rem; border-radius: var(--r-lg); background: rgba(255,255,255,.03); border: 1px solid var(--line); display: flex; flex-direction: column; gap: .8rem; align-items: flex-start; }
 .car-form .form-grid { width: 100%; }
 .stream-rows { display: flex; flex-direction: column; gap: .5rem; }

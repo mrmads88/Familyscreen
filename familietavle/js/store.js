@@ -1,5 +1,6 @@
 /* Familietavlen – data: børn, opgaver, stjerner, belønninger og indstillinger.
-   Alt gemmes i browserens localStorage på skærmen. Brug "Download backup" under Forældre. */
+   Gemmes i browserens localStorage på skærmen og deles med de andre skærme via Home Assistant (js/sync.js).
+   Brug "Download backup" under Forældre en gang imellem. */
 const Store = (() => {
   const KEY = 'familietavle.v1';
   const uid = () => Math.random().toString(36).slice(2, 10);
@@ -87,7 +88,8 @@ const Store = (() => {
         shopping: '',
         nemlig: '',
         calColors: '',
-        quickItems: 'Mælk, Rugbrød, Franskbrød, Æg, Smør, Ost, Pålæg, Frugt, Grønt, Kaffe, Yoghurt, Toiletpapir',
+        sync: true,
+        quickItems:'Mælk, Rugbrød, Franskbrød, Æg, Smør, Ost, Pålæg, Frugt, Grønt, Kaffe, Yoghurt, Toiletpapir',
         streaming: STREAMING.map(x => ({ ...x })),
       },
     };
@@ -106,31 +108,55 @@ const Store = (() => {
     return s;
   }
 
+  // Indstillinger der kun gælder denne skærm. Alt andet deles med de andre skærme via Home Assistant (js/sync.js).
+  const LOCAL = ['ha', 'lite', 'sound', 'saverMin', 'setupDone', 'sync'];
+  let onSave = null;
+
   let state = load();
 
-  function load() {
-    let s = null;
-    try {
-      const raw = localStorage.getItem(KEY);
-      if (raw) {
-        const d = JSON.parse(raw);
-        const def = defaults();
-        d.settings = { ...def.settings, ...(d.settings || {}) };
-        d.settings.ha = { ...def.settings.ha, ...(d.settings.ha || {}) };
-        d.settings.weather = { ...def.settings.weather, ...(d.settings.weather || {}) };
-        s = { ...def, ...d };
-      }
-    } catch (e) { console.warn('Kunne ikke læse gemte data', e); }
-    if (!s) { s = defaults(); persist(s); }
+  function normalize(d) {
+    const def = defaults();
+    d.settings = { ...def.settings, ...(d.settings || {}) };
+    d.settings.ha = { ...def.settings.ha, ...(d.settings.ha || {}) };
+    d.settings.weather = { ...def.settings.weather, ...(d.settings.weather || {}) };
+    const s = { ...def, ...d };
     // ryd op i gammel historik (> 120 dage)
     const cutoff = dkey(addDays(new Date(), -120));
     Object.keys(s.done).forEach(k => { if (k < cutoff) delete s.done[k]; });
     return s;
   }
 
-  function persist(s = state) {
+  function load() {
+    let s = null;
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (raw) s = normalize(JSON.parse(raw));
+    } catch (e) { console.warn('Kunne ikke læse gemte data', e); }
+    if (!s) { s = defaults(); persist(s, true); }
+    return s;
+  }
+
+  // quiet: gem kun her (fx når data lige er hentet fra de andre skærme)
+  function persist(s = state, quiet = false) {
     try { localStorage.setItem(KEY, JSON.stringify(s)); }
     catch (e) { console.warn('Kunne ikke gemme', e); }
+    if (!quiet && s === state) onSave?.();
+  }
+
+  /* ---------- fælles data (deles mellem skærme) ---------- */
+  const clone = v => JSON.parse(JSON.stringify(v));
+  function sharedOf(s) {
+    const { settings, ...rest } = s;
+    const st = { ...settings };
+    LOCAL.forEach(k => delete st[k]);
+    return clone({ ...rest, settings: st });
+  }
+  // læg fælles data ind, men behold denne skærms egne indstillinger
+  function applyShared(d) {
+    const keep = Object.fromEntries(LOCAL.filter(k => k in state.settings).map(k => [k, state.settings[k]]));
+    state = normalize(clone(d));
+    Object.assign(state.settings, keep);
+    persist(state, true);
   }
 
   /* ---------- opslag ---------- */
@@ -272,6 +298,7 @@ const Store = (() => {
     if (!d || !Array.isArray(d.kids) || !Array.isArray(d.tasks)) throw new Error('Ikke en gyldig backup-fil');
     localStorage.setItem(KEY, JSON.stringify(d));
     state = load();
+    persist(); // del også backuppen med de andre skærme
   }
   function reset() { state = defaults(); persist(); }
   // hent igen fra localStorage (når en anden fane har gemt ændringer)
@@ -283,5 +310,7 @@ const Store = (() => {
     kid, task, tasksFor, doneMap, progress, earnedToday, streak, level, week,
     complete, undo, addStars, redeem, upsert, remove, deleteKid, resetKid, setPath, persist,
     exportJSON, importJSON, reset, reload, KEY,
+    LOCAL, shared: () => sharedOf(state), sharedOf, applyShared,
+    onSave: fn => { onSave = fn; },
   };
 })();

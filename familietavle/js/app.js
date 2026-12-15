@@ -88,8 +88,24 @@
     App.ha = url && token ? new HAClient(url, token) : new DemoHA();
     lastStatus = null;
     App.ha.on(onHA);
+    Sync.attach(App.ha);
     App.ha.connect();
   }
+  // fælles data ændret fra en anden skærm
+  Sync.onApply(({ first }) => {
+    applySettings();
+    if (first) toast('Hentede fælles data fra Home Assistant. Skærmens tidligere data er gemt under Forældre → Skærm & backup.');
+    if (App.page === 'parent') { if (!isEditing() && !$('.modal-back')) render(); else App.pendingRender = true; return; }
+    App.pendingRender = true;
+    softRender();
+  });
+  let lastSync = '';
+  Sync.on(s => {
+    const k = s.state + s.err + s.user + s.at;
+    if (k === lastSync) return;
+    lastSync = k;
+    if (App.page === 'parent' && App.parentTab === 'screen' && !isEditing() && !$('.modal-back')) render();
+  });
   function onHA(ha) {
     const stKey = ha.status + '|' + (ha.phase || '');
     if (stKey !== lastStatus) {
@@ -128,7 +144,7 @@
   let rt;
   function softRender() {
     watchPlanData();
-    if (!['home', 'plan', 'shop', 'media', 'house', 'cars'].includes(App.page)) return;
+    if (!['home', 'kids', 'plan', 'shop', 'media', 'house', 'cars'].includes(App.page)) return;
     if (!App.pendingRender && App.used && sigOf(App.used) === App.sig) return; // intet relevant er ændret
     // vent med at tegne forfra mens man trykker, har en dialog åben eller skriver i indkøbslisten
     const typing = () => document.activeElement?.id === 'shop-input' && document.activeElement.value;
@@ -1711,14 +1727,43 @@
         <button class="btn primary" data-act="set-pin">Skift PIN</button></div>
       <p class="muted">PIN bruges til forældre-delen, til at låse bilerne op og til at godkende belønninger.${c.pin === '1234' ? ' <b class="warn-t">Standard-PIN er 1234 – skift den!</b>' : ''}</p>
     </div>
+    ${syncSection(c)}
     <div class="p-section">
       <h3>Backup</h3>
-      <p class="muted">Alt gemmes lokalt på skærmen. Tag en backup en gang imellem – og før du skifter skærm.</p>
+      <p class="muted">Tag en backup en gang imellem – og før du skifter skærm.</p>
       <div class="row">
         <button class="btn ghost" data-act="export">Download backup</button>
         <label class="btn ghost">Indlæs backup<input type="file" accept="application/json,.json" data-change="import" hidden></label>
         <button class="btn ghost danger" data-act="reset">Nulstil alt</button>
       </div>
+    </div>`;
+  }
+
+  // Fælles data: status for delingen via Home Assistant
+  function syncSection(c) {
+    const s = Sync.status();
+    const when = s.at ? new Date(s.at) : null;
+    const time = when ? (Store.dkey(when) === Store.dkey()
+      ? 'kl. ' + when.toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' })
+      : when.toLocaleDateString('da-DK', { day: 'numeric', month: 'short' })) : '';
+    const txt = {
+      off: 'Slået fra. Data gemmes kun på denne skærm.',
+      demo: 'Tavlen kører med demo-data. Deling starter, når den er forbundet til Home Assistant.',
+      connecting: 'Forbinder til Home Assistant …',
+      offline: 'Ingen forbindelse til Home Assistant lige nu. Ændringer gemmes her og deles, når forbindelsen er tilbage.',
+      ok: `<b class="ok-t">✓ Delt via Home Assistant</b>${s.user ? ` som brugeren <b>${esc(s.user)}</b>` : ''}.${time ? ` Sidst ændret ${time}${s.by ? ' på ' + esc(s.by === s.device ? 'denne skærm' : s.by) : ''}.` : ''}`,
+      error: `<b class="warn-t">⚠️ ${esc(s.err || 'Fejl')}</b>`,
+    }[s.state] || '';
+    return `<div class="p-section">
+      <h3>Fælles data på alle skærme</h3>
+      <label class="toggle-row"><label class="toggle"><input type="checkbox" data-bind="settings.sync" ${c.sync !== false ? 'checked' : ''}><i></i></label>Del børn, opgaver, stjerner og indstillinger med de andre skærme</label>
+      <p>${txt}</p>
+      <p class="muted">Alle skærme, der bruger en adgangsnøgle fra <b>samme HA-bruger</b>, deler data. Adressen og nøglen til Home Assistant, lyd, lette effekter og pauseskærm gælder kun denne skærm.</p>
+      ${s.pre ? `<p class="muted">Denne skærm havde sine egne data, før den begyndte at dele (gemt ${new Date(s.pre).toLocaleDateString('da-DK', { day: 'numeric', month: 'short' })}).</p>
+      <div class="row">
+        <button class="btn ghost" data-act="sync-restore">Brug denne skærms data på alle skærme</button>
+        <button class="btn ghost danger" data-act="sync-drop">Slet kopien</button>
+      </div>` : ''}
     </div>`;
   }
 
@@ -2215,8 +2260,13 @@
     },
     reset: async () => {
       if (!(await confirmDialog('Nulstil alt?', 'Alle børn, opgaver, stjerner og indstillinger slettes og erstattes af eksempel-data. Det kan ikke fortrydes.', 'Nulstil', 'Annullér'))) return;
-      Store.reset(); applySettings(); connectHA(); render();
+      Store.reset(); Sync.forget(); applySettings(); connectHA(); render();
     },
+    'sync-restore': async () => {
+      if (!(await confirmDialog('Brug denne skærms data?', 'Børn, opgaver og stjerner fra før denne skærm begyndte at dele data erstatter de fælles data – på alle skærme.', 'Brug dem', 'Annullér'))) return;
+      if (Sync.restorePre()) { applySettings(); render(); toast('Skærmens data bruges nu på alle skærme ✓'); }
+    },
+    'sync-drop': () => { Sync.dropPre(); render(); toast('Kopien er slettet'); },
     'setup-start': () => window.Setup?.open(),
     fullscreen: () => document.documentElement.requestFullscreen?.().catch(() => toast('Fuld skærm er ikke tilladt her', 'bad')),
     reload: () => location.reload(),
@@ -2248,6 +2298,7 @@
       Store.setPath(el.dataset.bind, v);
       if (/^settings\.(sound|lite)$/.test(el.dataset.bind)) applySettings();
       if (el.dataset.bind === 'settings.saverMin') resetIdle();
+      if (el.dataset.bind === 'settings.sync') { Sync.attach(App.ha); render(); }
       toast('Gemt ✓');
     } else if (el.name === 'color' && el.closest('form')) {
       $('#av-prev')?.style.setProperty('--kc', el.value);
