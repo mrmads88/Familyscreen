@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Familietavlen",
-        "description": "Adds the Calendar colours service so the family board can show events in the same colours as Google Calendar. Requires the Google Calendar integration."
+        "description": "Adds services so the family board can show events in the same colours as Google Calendar and create, edit and delete events. Requires the Google Calendar integration."
       }
     },
     "abort": {
@@ -13,11 +13,34 @@
   "services": {
     "calendar_colors": {
       "name": "Calendar colours",
-      "description": "Fetches event colours from Google Calendar.",
+      "description": "Fetches event colours and ids from Google Calendar.",
       "fields": {
         "entity_id": { "name": "Calendars", "description": "Google calendars to fetch colours from." },
         "start_date_time": { "name": "From", "description": "Start time." },
         "end_date_time": { "name": "To", "description": "End time." }
+      }
+    },
+    "save_event": {
+      "name": "Save event",
+      "description": "Creates an event in Google Calendar or edits an existing one (including its colour).",
+      "fields": {
+        "entity_id": { "name": "Calendar", "description": "The Google calendar." },
+        "event_id": { "name": "Event id", "description": "Leave out to create a new event." },
+        "summary": { "name": "Title", "description": "What the event is." },
+        "location": { "name": "Location", "description": "Optional location." },
+        "start_date": { "name": "Start date", "description": "For all-day events." },
+        "end_date": { "name": "End date", "description": "For all-day events (the day after the last day)." },
+        "start_date_time": { "name": "Start", "description": "Start time." },
+        "end_date_time": { "name": "End", "description": "End time." },
+        "color_id": { "name": "Colour", "description": "Google colour id 1–11. Empty removes the colour." }
+      }
+    },
+    "delete_event": {
+      "name": "Delete event",
+      "description": "Deletes an event in Google Calendar.",
+      "fields": {
+        "entity_id": { "name": "Calendar", "description": "The Google calendar." },
+        "event_id": { "name": "Event id", "description": "The event to delete." }
       }
     }
   }

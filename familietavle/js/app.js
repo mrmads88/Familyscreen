@@ -415,21 +415,34 @@
         { entity_id: ids, start_date_time: localISO(start), end_date_time: localISO(end) });
       const out = {};
       Object.entries(r || {}).forEach(([cal, v]) => {
-        out[cal] = { cal: v.calendar || null, ev: new Map((v.events || []).map(e => [evKey(e.summary, e.start), e.color_id])) };
+        out[cal] = { cal: v.calendar || null,
+          ev: new Map((v.events || []).map(e => [evKey(e.summary, e.start), { c: e.color_id, id: e.id, rec: e.recurring }])) };
       });
       App.gcolFail = 0;
       return out;
     } catch (e) { App.gcolFail = Date.now(); return null; }
   }
   // farve + evt. barn for en aftale: Googles aftalefarve > navn i titlen > kalenderens farve
+  const gInfo = ev => App.gcol?.[ev.cal]?.ev.get(evKey(ev.summary, ev.start)) || null;
   function evLook(ev) {
     const rules = calRules(), g = App.gcol?.[ev.cal];
-    const gid = g?.ev.get(evKey(ev.summary, ev.start));
+    const gid = gInfo(ev)?.c;
     const own = gid ? GEVENT[gid] : null;
     const who = evMatch(ev, rules);
-    const byColor = own && rules.find(r => r.kid && r.color.toLowerCase() === own);
-    return { color: own || who?.color || g?.cal || calColor(ev.cal), kid: byColor?.kid || who?.kid || null, tinted: !!(own || who) };
+    const byColor = own && (rules.find(r => r.kid && r.color.toLowerCase() === own) || rules.find(r => r.color.toLowerCase() === own));
+    const person = byColor || who;
+    return { color: own || who?.color || g?.cal || calColor(ev.cal), kid: person?.kid || null, who: person?.word || '', tinted: !!(own || who) };
   }
+  // personer man kan give en aftale: børnene + navnene i farvelisten (fx Mor, Far)
+  function calPeople() {
+    const seen = new Set();
+    return calRules().filter(r => { const k = r.word.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; })
+      .map(r => ({ ...r, gid: Object.keys(GEVENT).find(id => GEVENT[id] === r.color.toLowerCase()) || null }));
+  }
+  const canCreate = id => ((App.ha.get(id)?.attributes?.supported_features || 0) & 1) === 1;
+  // kan rettes fra tavlen: kræver Familietavle-udvidelsen i HA og en kalender man må skrive i
+  const editable = ev => !!(gInfo(ev)?.id && canCreate(ev.cal));
+  const findEvent = (cal, key) => (App.events || []).find(e => e.cal === cal && evKey(e.summary, e.start) === key);
   function shopEntity() {
     if (cfg().shopping && App.ha.states[cfg().shopping]) return cfg().shopping;
     const todos = Object.keys(App.ha.states).filter(id => id.startsWith('todo.'));
@@ -506,7 +519,8 @@
     const st = parseWhen(ev.start), en = parseWhen(ev.end || ev.start);
     const calName = App.ha.get(ev.cal)?.attributes?.friendly_name || '';
     const look = evLook(ev);
-    return `<div class="ev ${look.tinted ? 'tinted' : ''}" style="--ec:${look.color}">
+    const edit = editable(ev) ? ` role="button" data-act="edit-event" data-cal="${esc(ev.cal)}" data-key="${esc(evKey(ev.summary, ev.start))}"` : '';
+    return `<div class="ev ${look.tinted ? 'tinted' : ''} ${edit ? 'can-edit' : ''}" style="--ec:${look.color}"${edit}>
       <span class="ev-time">${allDay ? 'Hele dagen' : `${hm(st)}<small>${hm(en)}</small>`}</span>
       ${look.kid ? `<span class="ev-kid">${avatar(look.kid)}</span>` : ''}
       <span class="ev-body"><b>${esc(ev.summary || '(uden titel)')}</b>
@@ -1033,26 +1047,48 @@
     });
   }
 
-  function newEventModal() {
+  // Ny aftale – eller ret en eksisterende (ev), når Familietavle-udvidelsen findes i HA
+  function newEventModal(ev) {
     const cals = calEntities();
     // standardkalender – ellers den første der hedder noget med "familie" og kan oprette aftaler
-    const canCreate = id => ((App.ha.get(id)?.attributes?.supported_features || 0) & 1) === 1;
-    const def = cfg().calendarDefault && cals.includes(cfg().calendarDefault) ? cfg().calendarDefault
+    const def = ev ? ev.cal : cfg().calendarDefault && cals.includes(cfg().calendarDefault) ? cfg().calendarDefault
       : cals.find(c => /famil/i.test(c) && canCreate(c)) || cals.find(canCreate) || cals[0];
-    const today = Store.dkey();
+    const hhmm = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    let date = Store.dkey(), from = '16:00', to = '17:00', allDay = false, span = 0, who = '';
+    if (ev) {
+      allDay = /^\d{4}-\d{2}-\d{2}$/.test(ev.start);
+      const st = parseWhen(ev.start), en = parseWhen(ev.end || ev.start);
+      date = Store.dkey(st);
+      const endDay = new Date(en); if (allDay) endDay.setDate(endDay.getDate() - 1);
+      span = Math.max(0, Math.round((new Date(endDay).setHours(0, 0, 0, 0) - new Date(st).setHours(0, 0, 0, 0)) / 864e5));
+      if (!allDay) { from = hhmm(st); to = hhmm(en); }
+      who = evLook(ev).who;
+    }
+    const people = calPeople(), info = ev ? gInfo(ev) : null;
+    const chip = (value, label, color, on) => `<label class="who-chip" style="--ec:${color}">
+      <input type="radio" name="who" value="${esc(value)}" ${on ? 'checked' : ''}><span>${label}</span></label>`;
     modal(`<form class="form" onsubmit="return false">
-      <h2>Ny aftale</h2>
-      <label class="field"><span>Hvad</span><input name="summary" placeholder="Fx Fodbold" autocomplete="off"></label>
+      <h2>${ev ? 'Ret aftale' : 'Ny aftale'}</h2>
+      <label class="field"><span>Hvad</span><input name="summary" placeholder="Fx Fodbold" autocomplete="off" value="${esc(ev?.summary || '')}"></label>
+      ${people.length ? `<div class="field"><span>Hvem</span><div class="who-pick">
+        ${chip('', 'Ingen', 'var(--line)', !who)}
+        ${people.map(p => chip(p.word, `${p.kid?.avatar?.type === 'emoji' ? `<i>${esc(p.kid.avatar.value)}</i>` : '<b class="dot"></b>'}${esc(p.word)}`,
+          p.color, who.toLowerCase() === p.word.toLowerCase())).join('')}
+      </div></div>` : ''}
       <div class="form-grid">
-        <label class="field"><span>Dato</span><input name="date" type="date" value="${today}"></label>
-        <label class="field"><span>Fra</span><input name="from" type="time" value="16:00"></label>
-        <label class="field"><span>Til</span><input name="to" type="time" value="17:00"></label>
+        <label class="field"><span>Dato</span><input name="date" type="date" value="${date}"></label>
+        <label class="field"><span>Fra</span><input name="from" type="time" value="${from}"></label>
+        <label class="field"><span>Til</span><input name="to" type="time" value="${to}"></label>
       </div>
-      <label class="toggle-row"><label class="toggle"><input type="checkbox" name="allday"><i></i></label>Hele dagen</label>
-      <label class="field"><span>Sted (valgfrit)</span><input name="location" autocomplete="off"></label>
-      ${cals.length > 1 ? `<label class="field"><span>Kalender</span><select name="cal">${cals.map(c => `<option value="${c}" ${c === def ? 'selected' : ''}>${esc(App.ha.get(c)?.attributes?.friendly_name || c)}</option>`).join('')}</select></label>`
-        : `<input type="hidden" name="cal" value="${def}">`}
-      <div class="form-actions"><span class="grow"></span>
+      <label class="toggle-row"><label class="toggle"><input type="checkbox" name="allday" ${allDay ? 'checked' : ''}><i></i></label>Hele dagen</label>
+      <label class="field"><span>Sted (valgfrit)</span><input name="location" autocomplete="off" value="${esc(ev?.location || '')}"></label>
+      ${!ev && cals.length > 1 ? `<label class="field"><span>Kalender</span><select name="cal">${cals.map(c => `<option value="${c}" ${c === def ? 'selected' : ''}>${esc(App.ha.get(c)?.attributes?.friendly_name || c)}</option>`).join('')}</select></label>`
+        : `<input type="hidden" name="cal" value="${esc(def)}">`}
+      ${ev ? `<input type="hidden" name="event_id" value="${esc(info?.id || '')}"><input type="hidden" name="span" value="${span}">` : ''}
+      ${info?.rec ? '<p class="muted">Gentagen aftale: kun denne gang bliver ændret.</p>' : ''}
+      <div class="form-actions">
+        ${ev ? '<button type="button" class="btn ghost danger" data-act="delete-event">Slet</button>' : ''}
+        <span class="grow"></span>
         <button type="button" class="btn ghost" data-act="close-modal">Annullér</button>
         <button type="button" class="btn primary" data-act="save-event">Gem aftale</button></div>
     </form>`);
@@ -1589,6 +1625,8 @@
     return `<div class="parent">
       <div class="p-head">
         <div class="seg">${tabs.map(([id, l]) => `<button class="${App.parentTab === id ? 'on' : ''}" data-act="ptab" data-tab="${id}">${l}</button>`).join('')}</div>
+        <span class="grow"></span>
+        <button class="btn ghost sm" data-act="update-app">${ic('refresh')}Opdater tavlen</button>
         <button class="btn ghost sm" data-act="lock-parent">${ic('lock')}Lås</button>
       </div>
       <div class="p-body">${body}</div>
@@ -2191,27 +2229,56 @@
       App.calView = '1'; App.calOff = Math.round((new Date(y, m - 1, d) - t) / 864e5);
       render();
     },
+    'edit-event': el => {
+      const ev = findEvent(el.dataset.cal, el.dataset.key);
+      if (ev) newEventModal(ev);
+    },
     'save-event': async el => {
       const f = formOf(el), fd = new FormData(f);
-      const summary = String(fd.get('summary') || '').trim(), date = fd.get('date'), cal = fd.get('cal');
+      let summary = String(fd.get('summary') || '').trim();
+      const date = fd.get('date'), cal = fd.get('cal'), eventId = fd.get('event_id') || '', span = +(fd.get('span') || 0);
       if (!summary) return toast('Skriv hvad aftalen er', 'bad');
       if (!date) return toast('Vælg en dato', 'bad');
+      // Googles egne farver kan sættes direkte – ellers skrives navnet i titlen, så tavlen kan farve den
+      const ext = !!App.gcol;
+      const person = calPeople().find(p => p.word === fd.get('who'));
+      if (person && !(ext && person.gid) && !person.re.test(summary)) summary = `${person.word} ${summary}`;
       const data = { entity_id: cal, summary };
       const loc = String(fd.get('location') || '').trim();
-      if (loc) data.location = loc;
+      if (loc || eventId) data.location = loc;
       if (fd.get('allday')) {
-        const end = new Date(date + 'T12:00'); end.setDate(end.getDate() + 1);
+        const end = new Date(date + 'T12:00'); end.setDate(end.getDate() + 1 + span);
         data.start_date = date; data.end_date = Store.dkey(end);
       } else {
         const from = fd.get('from') || '00:00', to = fd.get('to') || from;
         const s = new Date(`${date}T${from}`); let e = new Date(`${date}T${to}`);
+        e.setDate(e.getDate() + span);
         if (e <= s) e = new Date(s.getTime() + 60 * 60e3);
         data.start_date_time = localISO(s); data.end_date_time = localISO(e);
       }
-      if (await call('calendar', 'create_event', data)) {
+      let ok;
+      if (ext) {
+        if (eventId) data.event_id = eventId;
+        if (person?.gid) data.color_id = person.gid; else if (eventId) data.color_id = '';
+        ok = await call('familietavle', 'save_event', data);
+      } else {
+        if (!data.location) delete data.location;
+        ok = await call('calendar', 'create_event', data);
+      }
+      if (ok) {
         closeModal(el.closest('.modal-back'));
-        toast(`📅 “${summary}” er tilføjet`);
-        loadEvents(true);
+        toast(eventId ? `📅 “${summary}” er rettet` : `📅 “${summary}” er tilføjet`);
+        loadEvents(true); setTimeout(() => loadEvents(true), 12e3); // HA henter ændringen et øjeblik efter
+      }
+    },
+    'delete-event': async el => {
+      // to tryk i stedet for en bekræftelsesdialog
+      if (!el.dataset.sure) { el.dataset.sure = '1'; el.textContent = 'Tryk igen for at slette'; return; }
+      const fd = new FormData(formOf(el));
+      if (await call('familietavle', 'delete_event', { entity_id: fd.get('cal'), event_id: fd.get('event_id') })) {
+        closeModal(el.closest('.modal-back'));
+        toast('🗑️ Aftalen er slettet');
+        loadEvents(true); setTimeout(() => loadEvents(true), 12e3); // HA henter ændringen et øjeblik efter
       }
     },
     tvkey: el => {
@@ -2392,6 +2459,12 @@
     'setup-start': () => window.Setup?.open(),
     fullscreen: () => document.documentElement.requestFullscreen?.().catch(() => toast('Fuld skærm er ikke tilladt her', 'bad')),
     reload: () => location.reload(),
+    'update-app': async el => {
+      el.disabled = true;
+      const v = await fetchVersion();
+      toast(v && builtVersion && v !== builtVersion ? '✨ Henter den nye version …' : 'Genindlæser tavlen …');
+      setTimeout(() => location.reload(), 600);
+    },
   };
 
   document.addEventListener('click', e => {
@@ -2499,7 +2572,24 @@
 
   // hold skærmen vågen hvor browseren tillader det (kræver https eller localhost)
   async function wakeLock() { try { await navigator.wakeLock?.request('screen'); } catch (e) { /* ikke kritisk */ } }
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wakeLock(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { wakeLock(); checkUpdate(true); } });
+
+  // Ny version af tavlen: /VERSION skifter ved hver udrulning. Tavlen henter den selv, når den
+  // åbnes igen, eller når ingen har rørt skærmen i et stykke tid – så man slipper for at lukke appen.
+  let builtVersion = null;
+  const fetchVersion = () => fetch(`VERSION?t=${Date.now()}`, { cache: 'no-store' })
+    .then(r => (r.ok ? r.text() : '')).then(t => (/^[0-9a-f]{7,40}$/i.test(t.trim()) ? t.trim() : null)).catch(() => null);
+  async function checkUpdate(now) {
+    const v = await fetchVersion();
+    if (!v) return;
+    if (!builtVersion) { builtVersion = v; return; }
+    if (v === builtVersion) return;
+    const idle = Date.now() - (App.lastInput || 0) > 2 * 60e3 && !$('.modal-back') && !isEditing();
+    if (now || idle) location.reload();
+  }
+  document.addEventListener('pointerdown', () => { App.lastInput = Date.now(); }, true);
+  fetchVersion().then(v => { builtVersion = v; });
+  setInterval(() => checkUpdate(false), 10 * 60e3);
 
   /* ================= start ================= */
   // lille API til opsætningsguiden (js/setup.js)

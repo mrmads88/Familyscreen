@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Familietavlen",
-        "description": "Tilføjer tjenesten Kalenderfarver, så tavlen kan vise aftaler i de samme farver som i Google Kalender. Kræver at Google Calendar-integrationen er sat op."
+        "description": "Tilføjer tjenester, så tavlen kan vise aftaler i de samme farver som i Google Kalender og oprette, rette og slette aftaler. Kræver at Google Calendar-integrationen er sat op."
       }
     },
     "abort": {
@@ -13,11 +13,34 @@
   "services": {
     "calendar_colors": {
       "name": "Kalenderfarver",
-      "description": "Henter aftalernes farver fra Google Kalender.",
+      "description": "Henter aftalernes farver og id fra Google Kalender.",
       "fields": {
         "entity_id": { "name": "Kalendere", "description": "Google-kalendere der skal hentes farver fra." },
         "start_date_time": { "name": "Fra", "description": "Starttidspunkt." },
         "end_date_time": { "name": "Til", "description": "Sluttidspunkt." }
+      }
+    },
+    "save_event": {
+      "name": "Gem aftale",
+      "description": "Opretter en aftale i Google Kalender eller retter en eksisterende (også farven).",
+      "fields": {
+        "entity_id": { "name": "Kalender", "description": "Google-kalenderen." },
+        "event_id": { "name": "Aftale-id", "description": "Udelad for at oprette en ny aftale." },
+        "summary": { "name": "Titel", "description": "Hvad aftalen er." },
+        "location": { "name": "Sted", "description": "Valgfrit sted." },
+        "start_date": { "name": "Startdato", "description": "For heldagsaftaler." },
+        "end_date": { "name": "Slutdato", "description": "For heldagsaftaler (dagen efter sidste dag)." },
+        "start_date_time": { "name": "Start", "description": "Starttidspunkt." },
+        "end_date_time": { "name": "Slut", "description": "Sluttidspunkt." },
+        "color_id": { "name": "Farve", "description": "Googles farve-id 1–11. Tom fjerner farven." }
+      }
+    },
+    "delete_event": {
+      "name": "Slet aftale",
+      "description": "Sletter en aftale i Google Kalender.",
+      "fields": {
+        "entity_id": { "name": "Kalender", "description": "Google-kalenderen." },
+        "event_id": { "name": "Aftale-id", "description": "Aftalen der skal slettes." }
       }
     }
   }

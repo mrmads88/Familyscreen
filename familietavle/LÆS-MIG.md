@@ -100,7 +100,9 @@ Slå *Lette effekter* til under *Forældre → Skærm*, hvis animationerne hakke
    Har en person ikke en Google-konto (fx en mail hos en anden udbyder), kan vedkommende enten oprette en gratis Google-konto med sin nuværende mail, eller abonnere i Outlook via kalenderens *hemmelige adresse i iCal-format* (kun visning).
 2. Tilføj **Google Calendar**-integrationen i Home Assistant. Den kræver et OAuth-klient-id fra Google Cloud Console med typen "TV og enheder med begrænset input", og Google Calendar API skal være slået til. Sæt OAuth-appen til *I produktion*, ellers udløber login efter 7 dage.
 3. På tavlen: **Forældre → Integrationer → Kalender & indkøb**: vælg hvilke kalendere der vises, og at nye aftaler skal i `calendar.familie`.
-4. **Googles farver (valgfrit):** Home Assistant sender ikke aftalernes farver med. Kopiér mappen `ha-tilfoejelser/custom_components/familietavle` til Home Assistants `custom_components`-mappe (fx med File editor), genstart HA og tilføj integrationen **Familietavlen**. Så får aftalerne samme farve som i Google Kalender, og har en aftale et barns farve (fx *Emma = grøn* under Kalender & indkøb), vises barnets ikon.
+4. **Googles farver (valgfrit):** Home Assistant sender ikke aftalernes farver med. Kopiér mappen `ha-tilfoejelser/custom_components/familietavle` til Home Assistants `custom_components`-mappe (fx med File editor), genstart HA og tilføj integrationen **Familietavlen**. Så får aftalerne samme farve som i Google Kalender, og har en aftale et barns farve (fx *Emma = grøn* under Kalender & indkøb), vises barnets ikon. Udvidelsen gør det også muligt at trykke på en aftale for at rette eller slette den, og at vælge **Hvem** når man opretter en aftale. Personens farve gemmes i Google; har personen en farve, Google ikke kender (fx #hex), skrives navnet i titlen i stedet.
+
+Tavlen henter selv en ny version, når den åbnes igen, eller når ingen har rørt den i et par minutter. Ellers: **Forældre → Opdater tavlen**.
 
 Øverst i kalenderen vælger man visning: **1 dag, 3 dage, 7 dage eller måned**, og bladrer med pilene. Tryk på en dag i månedsvisningen for at se den dag. Hver skærm husker sit eget valg.
 
