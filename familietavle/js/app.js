@@ -396,11 +396,39 @@
     return rules.map(r => ({ ...r, kid: S().kids.find(k => k.name && k.name.toLowerCase() === r.word.toLowerCase()),
       re: new RegExp(`(^|[^\\p{L}])${reEsc(r.word)}s?(?![\\p{L}])`, 'iu') }));
   }
-  function evMatch(ev) {
-    const rules = calRules(), title = ev.summary || '', desc = ev.description || '';
+  function evMatch(ev, rules = calRules()) {
+    const title = ev.summary || '', desc = ev.description || '';
     let best = null;
     rules.forEach(r => { const m = r.re.exec(title); if (m && (!best || m.index < best.i)) best = { ...r, i: m.index }; });
     return best || rules.find(r => r.re.test(desc)) || null;
+  }
+
+  // Farverne fra Google Kalender hentes via Familietavle-udvidelsen i Home Assistant
+  // (ha-tilfoejelser/custom_components/familietavle). Uden den bruges reglerne ovenfor.
+  const GEVENT = { 1: '#7986cb', 2: '#33b679', 3: '#8e24aa', 4: '#e67c73', 5: '#f6bf26', 6: '#f4511e',
+    7: '#039be5', 8: '#616161', 9: '#3f51b5', 10: '#0b8043', 11: '#d50000' };
+  const evKey = (summary, start) => `${summary || ''}|${+parseWhen(start)}`;
+  async function loadGColors(ids, start, end) {
+    if (App.gcolFail && Date.now() - App.gcolFail < 30 * 60e3) return null;
+    try {
+      const r = await App.ha.callServiceResponse('familietavle', 'calendar_colors',
+        { entity_id: ids, start_date_time: localISO(start), end_date_time: localISO(end) });
+      const out = {};
+      Object.entries(r || {}).forEach(([cal, v]) => {
+        out[cal] = { cal: v.calendar || null, ev: new Map((v.events || []).map(e => [evKey(e.summary, e.start), e.color_id])) };
+      });
+      App.gcolFail = 0;
+      return out;
+    } catch (e) { App.gcolFail = Date.now(); return null; }
+  }
+  // farve + evt. barn for en aftale: Googles aftalefarve > navn i titlen > kalenderens farve
+  function evLook(ev) {
+    const rules = calRules(), g = App.gcol?.[ev.cal];
+    const gid = g?.ev.get(evKey(ev.summary, ev.start));
+    const own = gid ? GEVENT[gid] : null;
+    const who = evMatch(ev, rules);
+    const byColor = own && rules.find(r => r.kid && r.color.toLowerCase() === own);
+    return { color: own || who?.color || g?.cal || calColor(ev.cal), kid: byColor?.kid || who?.kid || null, tinted: !!(own || who) };
   }
   function shopEntity() {
     if (cfg().shopping && App.ha.states[cfg().shopping]) return cfg().shopping;
@@ -417,14 +445,22 @@
   async function loadEvents(force) {
     const ids = calEntities();
     if (!ids.length) { App.events = []; return; }
-    if (!force && App.evAt && Date.now() - App.evAt < 5 * 60e3) return;
+    // altid i dag + 8 dage (til Overblik) og det kalenderen viser lige nu
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const view = calRange(), week = new Date(today); week.setDate(week.getDate() + 8);
+    const start = new Date(Math.min(today, view.start)), end = new Date(Math.max(week, view.end));
+    const key = `${ids.join(',')}|${+start}|${+end}`;
+    if (!force && App.evKey === key && App.evAt && Date.now() - App.evAt < 5 * 60e3) return;
     if (!App.ha.callServiceResponse) return;
-    App.evAt = Date.now();
-    const start = new Date(); start.setHours(0, 0, 0, 0);
-    const end = new Date(start); end.setDate(end.getDate() + 8);
+    App.evAt = Date.now(); App.evKey = key;
     try {
-      const r = await App.ha.callServiceResponse('calendar', 'get_events',
-        { start_date_time: localISO(start), end_date_time: localISO(end) }, { entity_id: ids });
+      const [r, g] = await Promise.all([
+        App.ha.callServiceResponse('calendar', 'get_events',
+          { start_date_time: localISO(start), end_date_time: localISO(end) }, { entity_id: ids }),
+        loadGColors(ids, start, end),
+      ]);
+      if (App.evKey !== key) return; // man har skiftet visning imens
+      if (g) App.gcol = g;
       App.events = Object.entries(r || {}).flatMap(([cal, v]) => (v.events || []).map(e => ({ ...e, cal })))
         .sort((a, b) => parseWhen(a.start) - parseWhen(b.start));
       if (['plan', 'shop', 'home'].includes(App.page)) { App.pendingRender = true; softRender(); }
@@ -469,29 +505,91 @@
     const allDay = /^\d{4}-\d{2}-\d{2}$/.test(ev.start);
     const st = parseWhen(ev.start), en = parseWhen(ev.end || ev.start);
     const calName = App.ha.get(ev.cal)?.attributes?.friendly_name || '';
-    const who = evMatch(ev);
-    return `<div class="ev ${who ? 'tinted' : ''}" style="--ec:${who ? who.color : calColor(ev.cal)}">
+    const look = evLook(ev);
+    return `<div class="ev ${look.tinted ? 'tinted' : ''}" style="--ec:${look.color}">
       <span class="ev-time">${allDay ? 'Hele dagen' : `${hm(st)}<small>${hm(en)}</small>`}</span>
-      ${who?.kid ? `<span class="ev-kid">${avatar(who.kid)}</span>` : ''}
+      ${look.kid ? `<span class="ev-kid">${avatar(look.kid)}</span>` : ''}
       <span class="ev-body"><b>${esc(ev.summary || '(uden titel)')}</b>
         <small>${[ev.location, calEntities().length > 1 ? calName : ''].filter(Boolean).map(esc).join(' · ')}</small></span>
     </div>`;
   }
 
+  // Kalendervisning: 1, 3 eller 7 dage eller en måned. Valget huskes på den enkelte skærm.
+  const CAL_VIEWS = [['1', '1 dag'], ['3', '3 dage'], ['7', '7 dage'], ['m', 'Måned']];
+  const calView = () => {
+    const v = App.calView || localStorage.getItem('familietavle.calView');
+    return CAL_VIEWS.some(([id]) => id === v) ? v : '7';
+  };
+  function calRange() {
+    const v = calView(), off = App.calOff || 0;
+    const s = new Date(); s.setHours(0, 0, 0, 0);
+    if (v === 'm') {
+      s.setDate(1); s.setMonth(s.getMonth() + off);
+      const start = new Date(s); start.setDate(1 - ((s.getDay() + 6) % 7)); // mandagen før den 1.
+      const end = new Date(start); end.setDate(end.getDate() + 42);
+      return { v, first: s, start, end, days: 42 };
+    }
+    const n = +v; s.setDate(s.getDate() + off * n);
+    const end = new Date(s); end.setDate(end.getDate() + n);
+    return { v, start: s, end, days: n };
+  }
+  const dayList = (start, n) => Array.from({ length: n }, (_, i) => { const d = new Date(start); d.setDate(d.getDate() + i); return d; });
+  const isToday = d => Store.dkey(d) === Store.dkey();
+
+  function calLabel(r) {
+    if (r.v === 'm') return cap(r.first.toLocaleDateString('da-DK', { month: 'long', year: 'numeric' }));
+    if (r.days === 1) return dayLabel(r.start);
+    const last = new Date(r.end); last.setDate(last.getDate() - 1);
+    const f = d => d.toLocaleDateString('da-DK', { day: 'numeric', month: 'short' });
+    return `${f(r.start)} – ${f(last)}`;
+  }
+
+  function monthGrid(r) {
+    const weeks = [];
+    const cells = dayList(r.start, 42);
+    for (let i = 0; i < 42; i += 7) weeks.push(cells.slice(i, i + 7));
+    const shown = weeks.filter((w, i) => i < 4 || w.some(d => d.getMonth() === r.first.getMonth()));
+    const names = ['Man', 'Tir', 'Ons', 'Tor', 'Fre', 'Lør', 'Søn'];
+    return `<div class="month">${names.map(n => `<div class="mh">${n}</div>`).join('')}
+      ${shown.flat().map(d => {
+        const evs = eventsOn(d);
+        return `<button class="mc ${d.getMonth() !== r.first.getMonth() ? 'out' : ''} ${isToday(d) ? 'today' : ''}" data-act="cal-day" data-d="${Store.dkey(d)}">
+          <span class="mc-n">${d.getDate()}</span>
+          ${evs.slice(0, 3).map(ev => { const l = evLook(ev);
+            return `<span class="mc-ev" style="--ec:${l.color}">${l.kid?.avatar?.type === 'emoji' ? `<i>${esc(l.kid.avatar.value)}</i>` : ''}${esc(ev.summary || '(uden titel)')}</span>`; }).join('')}
+          ${evs.length > 3 ? `<span class="mc-more">+${evs.length - 3} mere</span>` : ''}
+        </button>`;
+      }).join('')}</div>`;
+  }
+
   function pagePlan() {
     setTimeout(() => loadEvents(), 0);
-    const cals = calEntities();
-    const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + i); return d; });
-    const calBody = !cals.length
-      ? notLinked('Ingen kalender endnu. Tilføj Google Kalender i Home Assistant (se vejledningen), så dukker jeres aftaler op her.')
-      : `<div class="agenda wide">${days.map((d, i) => {
-          const evs = eventsOn(d);
-          if (!evs.length && i > 1) return '';
-          return `<div class="ag-day ${i === 0 ? 'today' : ''}"><div class="ag-h">${dayLabel(d)}</div>
-            ${evs.length ? evs.map(eventRow).join('') : '<div class="ev empty">Intet planlagt</div>'}</div>`;
-        }).join('')}</div>`;
+    const cals = calEntities(), r = calRange();
+    let calBody;
+    if (!cals.length) {
+      calBody = notLinked('Ingen kalender endnu. Tilføj Google Kalender i Home Assistant (se vejledningen), så dukker jeres aftaler op her.');
+    } else if (r.v === 'm') {
+      calBody = monthGrid(r);
+    } else {
+      calBody = `<div class="agenda ${r.days === 1 ? 'one' : `wide n${r.days}`}">${dayList(r.start, r.days).map((d, i) => {
+        const evs = eventsOn(d);
+        if (!evs.length && r.days === 7 && i > 1) return '';
+        return `<div class="ag-day ${isToday(d) ? 'today' : ''}"><div class="ag-h">${dayLabel(d)}</div>
+          ${evs.length ? evs.map(eventRow).join('') : '<div class="ev empty">Intet planlagt</div>'}</div>`;
+      }).join('')}</div>`;
+    }
+    const bar = cals.length ? `<div class="cal-bar">
+        <div class="seg">${CAL_VIEWS.map(([id, l]) => `<button class="${r.v === id ? 'on' : ''}" data-act="cal-view" data-v="${id}">${l}</button>`).join('')}</div>
+        <div class="cal-nav">
+          <button data-act="cal-step" data-d="-1" aria-label="Forrige">‹</button>
+          <button data-act="cal-step" data-d="0" class="${App.calOff ? '' : 'on'}">I dag</button>
+          <button data-act="cal-step" data-d="1" aria-label="Næste">›</button>
+          <b>${esc(calLabel(r))}</b>
+        </div>
+      </div>` : '';
     return `<section class="card cal-card">
         ${cardHead('cal', 'Kalender', cals.length ? `<button class="btn primary sm" data-act="new-event">${ic('plus')}Ny aftale</button>` : '')}
+        ${bar}
         ${calBody}
       </section>`;
   }
@@ -1672,7 +1770,7 @@
         ${bindField('Indkøbsliste', 'settings.shopping', c.shopping, 'todo', 'todo.indkobsliste')}
         ${bindField('Nemlig-kurv (tom = find selv)', 'settings.nemlig', c.nemlig, 'sensor', 'sensor.nemlig_kurv')}
       </div>
-      <label class="field"><span>Farver i kalenderen: én pr. linje, fx <b>Emma = grøn</b>. Navnet skal stå i aftalens titel. Farver: blå, grøn, gul, lilla, rød, orange, lyserød, mørkeblå, lysegrøn, lavendel, grå eller #hex. Børn uden linje får deres farve fra tavlen.</span>
+      <label class="field"><span>Hvem har hvilken farve: én pr. linje, fx <b>Emma = grøn</b>. ${App.gcol ? 'Aftalerne får deres farve direkte fra Google Kalender ✓, og har en aftale et barns farve, vises barnets ikon. ' : ''}Står navnet i titlen, bruges linjens farve, hvis aftalen ikke har sin egen. Farver: blå, grøn, gul, lilla, rød, orange, flamingo, mørkeblå, lysegrøn, lavendel, grå eller #hex. Børn uden linje får deres farve fra tavlen.</span>
         <textarea data-bind="settings.calColors" rows="4" spellcheck="false" placeholder="Emma = grøn&#10;Mor = lilla">${esc(c.calColors || '')}</textarea></label>
       <label class="field"><span>Hurtig-knapper til indkøbslisten (adskil med komma)</span>
         <input data-bind="settings.quickItems" value="${esc(c.quickItems || '')}" autocomplete="off"></label>
@@ -2082,6 +2180,17 @@
     'nm-qr': () => nemligQr(),
     'shop-clear': async () => { if (await call('todo', 'remove_completed_items', { entity_id: shopEntity() })) loadShop(); },
     'new-event': () => newEventModal(),
+    'cal-view': el => {
+      App.calView = el.dataset.v; App.calOff = 0;
+      try { localStorage.setItem('familietavle.calView', el.dataset.v); } catch (e) { /* ok */ }
+      render();
+    },
+    'cal-step': el => { const d = +el.dataset.d; App.calOff = d ? (App.calOff || 0) + d : 0; render(); },
+    'cal-day': el => {
+      const [y, m, d] = el.dataset.d.split('-').map(Number), t = new Date(); t.setHours(0, 0, 0, 0);
+      App.calView = '1'; App.calOff = Math.round((new Date(y, m - 1, d) - t) / 864e5);
+      render();
+    },
     'save-event': async el => {
       const f = formOf(el), fd = new FormData(f);
       const summary = String(fd.get('summary') || '').trim(), date = fd.get('date'), cal = fd.get('cal');

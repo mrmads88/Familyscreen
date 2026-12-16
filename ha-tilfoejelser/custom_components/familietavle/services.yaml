@@ -1,0 +1,16 @@
+calendar_colors:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          domain: calendar
+          multiple: true
+    start_date_time:
+      required: true
+      selector:
+        datetime:
+    end_date_time:
+      required: true
+      selector:
+        datetime:

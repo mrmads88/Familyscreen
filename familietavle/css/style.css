@@ -831,3 +831,27 @@ body.lite .reward.ok { animation: none; }
 .mood-names { margin-top: 1rem; }
 .mood-names summary { cursor: pointer; font-weight: 800; padding: .5rem 0; }
 .mood-names .muted { margin: .2rem 0 .6rem; }
+
+/* kalender: visningsvælger (1/3/7 dage, måned) */
+.cal-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .7rem 1rem; margin-bottom: 1.1rem; }
+.cal-nav { display: flex; align-items: center; gap: .4rem; }
+.cal-nav button { min-width: 2.9rem; height: 2.9rem; padding: 0 .9rem; border-radius: .85rem; background: var(--glass-2); border: 1px solid var(--line); font-weight: 900; font-size: 1.15rem; }
+.cal-nav button.on { color: var(--muted); }
+.cal-nav button[data-d="0"] { font-size: .9rem; }
+.cal-nav b { margin-left: .5rem; font-size: 1.05rem; }
+.agenda.wide.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.agenda.one { max-width: 46rem; }
+.agenda.one .ev { padding: 1rem 1.1rem; }
+.agenda.one .ev-body b { font-size: 1.25rem; }
+.month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .35rem; }
+.month .mh { text-align: center; font-size: .75rem; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding-bottom: .2rem; }
+.mc { display: flex; flex-direction: column; gap: .22rem; min-width: 0; min-height: 6.6rem; padding: .45rem; border-radius: .8rem; background: rgba(255,255,255,.04); border: 1px solid transparent; text-align: left; overflow: hidden; transition: transform .12s; }
+.mc:active { transform: scale(.97); }
+.mc.out { opacity: .38; }
+.mc.today { border-color: var(--accent-2); background: color-mix(in srgb, var(--accent-2) 10%, transparent); }
+.mc-n { font-weight: 900; font-size: .9rem; }
+.mc.today .mc-n { color: var(--accent-2); }
+.mc-ev { display: block; font-size: .72rem; font-weight: 700; padding: .14rem .35rem; border-radius: .4rem; background: color-mix(in srgb, var(--ec) 30%, transparent); border-left: 3px solid var(--ec); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mc-ev i { font-style: normal; margin-right: .2rem; }
+.mc-more { font-size: .7rem; color: var(--muted); font-weight: 800; }
+@media (max-width: 800px) { .agenda.wide.n3 { grid-template-columns: 1fr; } .mc { min-height: 4.6rem; } .mc-ev i { display: none; } }

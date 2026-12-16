@@ -1,0 +1,13 @@
+{
+  "domain": "familietavle",
+  "name": "Familietavlen",
+  "after_dependencies": ["google"],
+  "codeowners": [],
+  "config_flow": true,
+  "documentation": "https://www.home-assistant.io/integrations/google/",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.1.0"
+}

@@ -1,0 +1,24 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Familietavlen",
+        "description": "Tilføjer tjenesten Kalenderfarver, så tavlen kan vise aftaler i de samme farver som i Google Kalender. Kræver at Google Calendar-integrationen er sat op."
+      }
+    },
+    "abort": {
+      "already_configured": "Familietavlen er allerede tilføjet."
+    }
+  },
+  "services": {
+    "calendar_colors": {
+      "name": "Kalenderfarver",
+      "description": "Henter aftalernes farver fra Google Kalender.",
+      "fields": {
+        "entity_id": { "name": "Kalendere", "description": "Google-kalendere der skal hentes farver fra." },
+        "start_date_time": { "name": "Fra", "description": "Starttidspunkt." },
+        "end_date_time": { "name": "Til", "description": "Sluttidspunkt." }
+      }
+    }
+  }
+}

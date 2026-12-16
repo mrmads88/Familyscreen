@@ -100,6 +100,9 @@ Slå *Lette effekter* til under *Forældre → Skærm*, hvis animationerne hakke
    Har en person ikke en Google-konto (fx en mail hos en anden udbyder), kan vedkommende enten oprette en gratis Google-konto med sin nuværende mail, eller abonnere i Outlook via kalenderens *hemmelige adresse i iCal-format* (kun visning).
 2. Tilføj **Google Calendar**-integrationen i Home Assistant. Den kræver et OAuth-klient-id fra Google Cloud Console med typen "TV og enheder med begrænset input", og Google Calendar API skal være slået til. Sæt OAuth-appen til *I produktion*, ellers udløber login efter 7 dage.
 3. På tavlen: **Forældre → Integrationer → Kalender & indkøb**: vælg hvilke kalendere der vises, og at nye aftaler skal i `calendar.familie`.
+4. **Googles farver (valgfrit):** Home Assistant sender ikke aftalernes farver med. Kopiér mappen `ha-tilfoejelser/custom_components/familietavle` til Home Assistants `custom_components`-mappe (fx med File editor), genstart HA og tilføj integrationen **Familietavlen**. Så får aftalerne samme farve som i Google Kalender, og har en aftale et barns farve (fx *Emma = grøn* under Kalender & indkøb), vises barnets ikon.
+
+Øverst i kalenderen vælger man visning: **1 dag, 3 dage, 7 dage eller måned**, og bladrer med pilene. Tryk på en dag i månedsvisningen for at se den dag. Hver skærm husker sit eget valg.
 
 **Indkøbsliste:** Tavlen bruger Home Assistants indkøbsliste (`todo.indkobsliste`) eller en anden `todo.`-liste, du vælger.
 - **Med stemmen:** Google sender ikke længere stemme-varer til andre apps (fx Bring!). "Hey Google, tilføj mælk til indkøbslisten" havner i **Google Keep**. Integrationen *Google Keep Sync* (HACS) kan spejle Keep-listen til Home Assistant, men den kræver et login-token med adgang til hele Google-kontoen, så brug helst en separat Google-konto.

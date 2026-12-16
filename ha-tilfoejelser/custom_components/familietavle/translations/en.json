@@ -1,0 +1,24 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Familietavlen",
+        "description": "Adds the Calendar colours service so the family board can show events in the same colours as Google Calendar. Requires the Google Calendar integration."
+      }
+    },
+    "abort": {
+      "already_configured": "Familietavlen is already added."
+    }
+  },
+  "services": {
+    "calendar_colors": {
+      "name": "Calendar colours",
+      "description": "Fetches event colours from Google Calendar.",
+      "fields": {
+        "entity_id": { "name": "Calendars", "description": "Google calendars to fetch colours from." },
+        "start_date_time": { "name": "From", "description": "Start time." },
+        "end_date_time": { "name": "To", "description": "End time." }
+      }
+    }
+  }
+}
