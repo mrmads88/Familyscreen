@@ -865,3 +865,14 @@ body.lite .reward.ok { animation: none; }
 .who-chip .dot { width: .8rem; height: .8rem; border-radius: 50%; background: var(--ec); }
 .who-chip input:checked + span { background: color-mix(in srgb, var(--ec) 30%, transparent); border-color: var(--ec); }
 .btn.danger { color: var(--bad, #ff6b6b); }
+/* Overblik: smalt "I dag"-kort – tid over titlen, så teksten kan være der */
+.ev-body b { overflow-wrap: anywhere; }
+.agenda.mini .ev { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "time kid" "body kid"; gap: .15rem .5rem; padding: .55rem .7rem; align-items: center; }
+.agenda.mini .ev-time { grid-area: time; min-width: 0; flex-direction: row; gap: .3rem; font-size: .78rem; color: var(--muted); }
+.agenda.mini .ev-time small { font-size: .78rem; }
+.agenda.mini .ev-time small::before { content: "– "; }
+.agenda.mini .ev-kid { grid-area: kid; width: 1.9rem; height: 1.9rem; }
+.agenda.mini .ev-kid .av-emoji { font-size: 1.05rem; }
+.agenda.mini .ev-body { grid-area: body; }
+.agenda.mini .ev-body b { font-size: .95rem; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.agenda.mini .ev-body small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

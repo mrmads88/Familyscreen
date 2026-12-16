@@ -35,6 +35,7 @@ COLORS_SCHEMA = vol.Schema(
         vol.Required("entity_id"): cv.entity_ids,
         vol.Required("start_date_time"): cv.datetime,
         vol.Required("end_date_time"): cv.datetime,
+        vol.Optional("raw", default=False): cv.boolean,
     }
 )
 
@@ -49,6 +50,7 @@ SAVE_SCHEMA = vol.Schema(
         vol.Optional("start_date_time"): cv.datetime,
         vol.Optional("end_date_time"): cv.datetime,
         vol.Optional("color_id"): vol.Any(None, cv.string),
+        vol.Optional("label_id"): vol.Any(None, cv.string),
     }
 )
 
@@ -69,6 +71,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             call.data["entity_id"],
             _aware(call.data["start_date_time"]),
             _aware(call.data["end_date_time"]),
+            call.data["raw"],
         )
 
     async def handle_save(call: ServiceCall) -> ServiceResponse:
@@ -168,6 +171,25 @@ async def _calendar(hass: HomeAssistant, entity_id: str, quiet: bool = False) ->
     raise HomeAssistantError(f"{entity_id} er ikke en Google-kalender")
 
 
+async def _labels(hass: HomeAssistant, session: config_entry_oauth2_flow.OAuth2Session, cal_id: str) -> list[dict]:
+    """Kalenderens farve-etiketter (Googles navngivne farver, fx "Far" eller "Live2Stream")."""
+    cache = hass.data.setdefault(DOMAIN, {}).setdefault("labels", {})
+    hit = cache.get(cal_id)
+    if hit and hit[1] > dt_util.utcnow():
+        return hit[0]
+    try:
+        cal = await _get(session, f"calendars/{quote(cal_id, safe='')}", fields="labelProperties")
+    except HomeAssistantError:
+        cal = {}
+    labels = [
+        {"id": lb.get("id"), "name": (lb.get("name") or "").strip(), "color": lb.get("backgroundColor")}
+        for lb in (cal.get("labelProperties") or {}).get("eventLabels", [])
+        if lb.get("id")
+    ]
+    cache[cal_id] = (labels, dt_util.utcnow() + timedelta(minutes=10))
+    return labels
+
+
 async def _refresh(hass: HomeAssistant, entity_id: str) -> None:
     """Få Google-integrationen til at hente kalenderen igen, så ændringen ses med det samme."""
     try:
@@ -179,8 +201,9 @@ async def _refresh(hass: HomeAssistant, entity_id: str) -> None:
 
 
 async def _calendar_colors(
-    hass: HomeAssistant, entity_ids: list[str], start: datetime, end: datetime
+    hass: HomeAssistant, entity_ids: list[str], start: datetime, end: datetime, raw: bool = False
 ) -> dict[str, Any]:
+    """raw=True giver Googles fulde svar – til fejlfinding."""
     out: dict[str, Any] = {}
     for entity_id in entity_ids:
         session, cal_id, calendars = await _calendar(hass, entity_id, quiet=True)
@@ -196,11 +219,17 @@ async def _calendar_colors(
                 "singleEvents": "true",
                 "maxResults": 250,
                 "timeZone": hass.config.time_zone,
-                "fields": "items(id,summary,colorId,start,recurringEventId),nextPageToken",
+                "fields": "items(id,summary,colorId,eventLabelId,start,recurringEventId),nextPageToken",
+                "eventLabelVersion": 1,
             }
+            if raw:
+                del params["fields"]
             if page_token:
                 params["pageToken"] = page_token
             data = await _get(session, f"calendars/{quote(cal_id, safe='')}/events", **params)
+            if raw:
+                events.extend(data.get("items", []))
+                break
             for item in data.get("items", []):
                 when = item.get("start", {})
                 events.append(
@@ -209,6 +238,7 @@ async def _calendar_colors(
                         "summary": item.get("summary", ""),
                         "start": when.get("dateTime") or when.get("date"),
                         "color_id": item.get("colorId"),
+                        "label": item.get("eventLabelId"),
                         "recurring": bool(item.get("recurringEventId")),
                     }
                 )
@@ -216,7 +246,11 @@ async def _calendar_colors(
             if not page_token:
                 break
 
-        out[entity_id] = {"calendar": calendars.get(cal_id), "events": events}
+        out[entity_id] = {
+            "calendar": calendars.get(cal_id),
+            "labels": await _labels(hass, session, cal_id),
+            "events": events,
+        }
 
     return out
 
@@ -241,20 +275,30 @@ async def _save_event(hass: HomeAssistant, data: dict[str, Any]) -> dict[str, An
     body: dict[str, Any] = {"summary": data["summary"], "start": _when(start), "end": _when(end)}
     if "location" in data:
         body["location"] = data["location"] or None
-    if "color_id" in data:
+    params: dict[str, Any] = {}
+    if "label_id" in data:
+        # Googles navngivne farver (etiketter). Med eventLabelVersion=1 ignoreres colorId.
+        params["eventLabelVersion"] = 1
+        body["eventLabelId"] = data["label_id"] or ""
+        if data.get("color_id"):
+            body["colorId"] = data["color_id"]
+    elif "color_id" in data:
         body["colorId"] = data["color_id"] or None
 
     path = f"calendars/{quote(cal_id, safe='')}/events"
     if data.get("event_id"):
-        result = await _request(session, "patch", f"{path}/{quote(data['event_id'], safe='')}", json=body)
+        event_path = f"{path}/{quote(data['event_id'], safe='')}"
+        result = await _request(session, "patch", event_path, json=body, **params)
+        if params and "color_id" in data and not data["color_id"]:
+            # den gamle farve (colorId) kan kun fjernes uden etiket-tilstand
+            result = await _request(session, "patch", event_path, json={"colorId": None})
     else:
         for part in ("start", "end"):  # en ny aftale må ikke have null-felter
             body[part] = {k: v for k, v in body[part].items() if v is not None}
-        if body.get("colorId") is None:
-            body.pop("colorId", None)
-        if body.get("location") is None:
-            body.pop("location", None)
-        result = await _request(session, "post", path, json=body)
+        for key in ("colorId", "location", "eventLabelId"):
+            if not body.get(key):
+                body.pop(key, None)
+        result = await _request(session, "post", path, json=body, **params)
 
     await _refresh(hass, entity_id)
     return {"id": result.get("id")}

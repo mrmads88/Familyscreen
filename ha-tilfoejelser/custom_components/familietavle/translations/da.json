@@ -32,7 +32,8 @@
         "end_date": { "name": "Slutdato", "description": "For heldagsaftaler (dagen efter sidste dag)." },
         "start_date_time": { "name": "Start", "description": "Starttidspunkt." },
         "end_date_time": { "name": "Slut", "description": "Sluttidspunkt." },
-        "color_id": { "name": "Farve", "description": "Googles farve-id 1–11. Tom fjerner farven." }
+        "color_id": { "name": "Farve", "description": "Googles farve-id 1–11. Tom fjerner farven." },
+        "label_id": { "name": "Farve-etiket", "description": "Id på en af kalenderens navngivne farver. Tom fjerner etiketten." }
       }
     },
     "delete_event": {

@@ -384,17 +384,18 @@
     rød: '#d50000', tomat: '#d50000', lyserød: '#e67c73', flamingo: '#e67c73', orange: '#f4511e', mandarin: '#f4511e',
     gul: '#f6bf26', banan: '#f6bf26', grøn: '#0b8043', basilikum: '#0b8043', lysegrøn: '#33b679', salvie: '#33b679',
     blå: '#039be5', påfugl: '#039be5', mørkeblå: '#3f51b5', blåbær: '#3f51b5', lavendel: '#7986cb',
-    lilla: '#8e24aa', drue: '#8e24aa', grå: '#616161', grafit: '#616161',
+    lilla: '#8e24aa', drue: '#8e24aa', grå: '#616161', grafit: '#616161', sort: '#3c4043',
   };
   const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const wordRe = w => new RegExp(`(^|[^\\p{L}])${reEsc(w)}s?(?![\\p{L}])`, 'iu');
+  const kidNamed = name => S().kids.find(k => k.name && k.name.toLowerCase() === String(name).trim().toLowerCase());
   function calRules() {
     const rules = String(cfg().calColors || '').split('\n').map(l => l.split('=').map(x => x.trim())).filter(([w, c]) => w && c)
       .map(([word, c]) => ({ word, color: GCOLORS[c.toLowerCase()] || (/^#[0-9a-f]{3,8}$/i.test(c) ? c : null) }))
       .filter(r => r.color);
     // børn uden egen linje får deres farve fra tavlen
     S().kids.forEach(k => { if (k.name && !rules.some(r => r.word.toLowerCase() === k.name.toLowerCase())) rules.push({ word: k.name, color: k.color }); });
-    return rules.map(r => ({ ...r, kid: S().kids.find(k => k.name && k.name.toLowerCase() === r.word.toLowerCase()),
-      re: new RegExp(`(^|[^\\p{L}])${reEsc(r.word)}s?(?![\\p{L}])`, 'iu') }));
+    return rules.map(r => ({ ...r, kid: kidNamed(r.word), re: wordRe(r.word) }));
   }
   function evMatch(ev, rules = calRules()) {
     const title = ev.summary || '', desc = ev.description || '';
@@ -416,28 +417,35 @@
       const out = {};
       Object.entries(r || {}).forEach(([cal, v]) => {
         out[cal] = { cal: v.calendar || null,
-          ev: new Map((v.events || []).map(e => [evKey(e.summary, e.start), { c: e.color_id, id: e.id, rec: e.recurring }])) };
+          // Googles navngivne farver ("etiketter"), fx Far, Pigerne eller Live2Stream
+          labels: new Map((v.labels || []).map(l => [l.id, l])),
+          ev: new Map((v.events || []).map(e => [evKey(e.summary, e.start), { c: e.color_id, l: e.label, id: e.id, rec: e.recurring }])) };
       });
       App.gcolFail = 0;
       return out;
     } catch (e) { App.gcolFail = Date.now(); return null; }
   }
-  // farve + evt. barn for en aftale: Googles aftalefarve > navn i titlen > kalenderens farve
+  // farve + evt. person for en aftale:
+  // Googles navngivne farve > Googles aftalefarve > navn i titlen > kalenderens farve
   const gInfo = ev => App.gcol?.[ev.cal]?.ev.get(evKey(ev.summary, ev.start)) || null;
   function evLook(ev) {
-    const rules = calRules(), g = App.gcol?.[ev.cal];
-    const gid = gInfo(ev)?.c;
-    const own = gid ? GEVENT[gid] : null;
+    const rules = calRules(), g = App.gcol?.[ev.cal], info = gInfo(ev);
+    const label = info?.l ? g?.labels.get(info.l) : null;
+    const own = label?.color || (info?.c ? GEVENT[info.c] : null);
     const who = evMatch(ev, rules);
-    const byColor = own && (rules.find(r => r.kid && r.color.toLowerCase() === own) || rules.find(r => r.color.toLowerCase() === own));
-    const person = byColor || who;
+    const byLabel = label?.name ? { word: label.name, kid: kidNamed(label.name) } : null;
+    const byColor = !byLabel && own && (rules.find(r => r.kid && r.color.toLowerCase() === own) || rules.find(r => r.color.toLowerCase() === own));
+    const person = byLabel || byColor || who;
     return { color: own || who?.color || g?.cal || calColor(ev.cal), kid: person?.kid || null, who: person?.word || '', tinted: !!(own || who) };
   }
-  // personer man kan give en aftale: børnene + navnene i farvelisten (fx Mor, Far)
-  function calPeople() {
-    const seen = new Set();
-    return calRules().filter(r => { const k = r.word.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; })
-      .map(r => ({ ...r, gid: Object.keys(GEVENT).find(id => GEVENT[id] === r.color.toLowerCase()) || null }));
+  // personer man kan give en aftale: Googles navngivne farver i kalenderen, ellers børnene + farvelisten
+  function calPeople(cal) {
+    const labels = [...(App.gcol?.[cal]?.labels.values() || [])].filter(l => l.name && l.color);
+    const seen = new Set(), out = [];
+    const add = p => { const k = p.word.toLowerCase(); if (!seen.has(k)) { seen.add(k); out.push(p); } };
+    labels.forEach(l => add({ word: l.name, color: l.color, labelId: l.id, kid: kidNamed(l.name), re: wordRe(l.name) }));
+    calRules().forEach(r => add({ ...r, gid: labels.length ? null : Object.keys(GEVENT).find(id => GEVENT[id] === r.color.toLowerCase()) || null }));
+    return out;
   }
   const canCreate = id => ((App.ha.get(id)?.attributes?.supported_features || 0) & 1) === 1;
   // kan rettes fra tavlen: kræver Familietavle-udvidelsen i HA og en kalender man må skrive i
@@ -1064,7 +1072,7 @@
       if (!allDay) { from = hhmm(st); to = hhmm(en); }
       who = evLook(ev).who;
     }
-    const people = calPeople(), info = ev ? gInfo(ev) : null;
+    const people = calPeople(def), info = ev ? gInfo(ev) : null;
     const chip = (value, label, color, on) => `<label class="who-chip" style="--ec:${color}">
       <input type="radio" name="who" value="${esc(value)}" ${on ? 'checked' : ''}><span>${label}</span></label>`;
     modal(`<form class="form" onsubmit="return false">
@@ -2241,8 +2249,9 @@
       if (!date) return toast('Vælg en dato', 'bad');
       // Googles egne farver kan sættes direkte – ellers skrives navnet i titlen, så tavlen kan farve den
       const ext = !!App.gcol;
-      const person = calPeople().find(p => p.word === fd.get('who'));
-      if (person && !(ext && person.gid) && !person.re.test(summary)) summary = `${person.word} ${summary}`;
+      const person = calPeople(cal).find(p => p.word === fd.get('who'));
+      const googleColor = ext && person && (person.labelId || person.gid);
+      if (person && !googleColor && !person.re.test(summary)) summary = `${person.word} ${summary}`;
       const data = { entity_id: cal, summary };
       const loc = String(fd.get('location') || '').trim();
       if (loc || eventId) data.location = loc;
@@ -2259,7 +2268,9 @@
       let ok;
       if (ext) {
         if (eventId) data.event_id = eventId;
-        if (person?.gid) data.color_id = person.gid; else if (eventId) data.color_id = '';
+        if (person?.labelId) data.label_id = person.labelId;
+        else if (person?.gid) data.color_id = person.gid;
+        else if (eventId) { data.label_id = ''; data.color_id = ''; }
         ok = await call('familietavle', 'save_event', data);
       } else {
         if (!data.location) delete data.location;

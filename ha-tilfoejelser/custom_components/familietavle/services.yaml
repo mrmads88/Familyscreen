@@ -14,6 +14,9 @@ calendar_colors:
       required: true
       selector:
         datetime:
+    raw:
+      selector:
+        boolean:
 
 save_event:
   fields:
@@ -45,6 +48,9 @@ save_event:
       selector:
         datetime:
     color_id:
+      selector:
+        text:
+    label_id:
       selector:
         text:
 

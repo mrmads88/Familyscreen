@@ -32,7 +32,8 @@
         "end_date": { "name": "End date", "description": "For all-day events (the day after the last day)." },
         "start_date_time": { "name": "Start", "description": "Start time." },
         "end_date_time": { "name": "End", "description": "End time." },
-        "color_id": { "name": "Colour", "description": "Google colour id 1–11. Empty removes the colour." }
+        "color_id": { "name": "Colour", "description": "Google colour id 1–11. Empty removes the colour." },
+        "label_id": { "name": "Colour label", "description": "Id of one of the calendar's named colours. Empty removes the label." }
       }
     },
     "delete_event": {
