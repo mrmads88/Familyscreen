@@ -61,7 +61,7 @@ Netflix, Disney+, Renault, Kia, WiZ og Google Home har ingen fælles åben adgan
 4. Vælg enheder til **biler, Spotify og TV**. Felterne foreslår automatisk enheder fra jeres HA, så I kan bare begynde at skrive bilens navn.
 5. Under **Streamingtjenester**: skriv navnet på appen, som det står i TV'ets kildeliste (fx `Netflix`), så kan tavlen starte appen direkte på TV'et.
 
-Lys og stemninger (scener) dukker automatisk op. Lav fx scenerne *Morgen*, *Aftensmad*, *Filmaften* og *Godnat* i HA.
+Lys og stemninger (scener) dukker automatisk op. Lav fx scenerne *Morgen*, *Aftensmad*, *Filmaften* og *Godnat* i HA. Scripts fra HA vises også som stemninger – fx et script der tænder TV, forstærker og Google TV på én gang.
 Under *Hjemmet* kan I tilføje **ekstra enheder**, fx temperatursensorer, kaffemaskinen eller julelyset. Alt fra HA kan vises på tavlen.
 
 ---

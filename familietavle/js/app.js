@@ -1410,12 +1410,14 @@
     n = n.toLowerCase();
     if (/morgen/.test(n)) return '☀️';
     if (/mad|middag|spis/.test(n)) return '🍽️';
-    if (/film|tv|bio/.test(n)) return '🎬';
+    if (/film|tv|bio|aktiv/.test(n)) return '🎬';
     if (/nat|sov/.test(n)) return '🌙';
     if (/hygge|stearin/.test(n)) return '🕯️';
     if (/fest|party/.test(n)) return '🎉';
     return '✨';
   };
+  // stemninger = HA-scener + scripts (fx "Stue aktiver" der tænder TV og forstærker)
+  const moods = () => [...App.ha.list('script'), ...App.ha.list('scene')];
   const sceneBtn = s => {
     const n = s.attributes.friendly_name || s.entity_id;
     return `<button class="scene" data-act="scene" data-id="${s.entity_id}" data-name="${esc(n)}"><span>${SCENE_EMOJI(n)}</span>${esc(n)}</button>`;
@@ -1424,7 +1426,7 @@
   function lightsWidget() {
     const ls = lightList(), on = ls.filter(l => l.state === 'on');
     const fav = String(cfg().scenes || '').split(/[\s,]+/).filter(Boolean).map(id => App.ha.get(id)).filter(Boolean);
-    const scenes = (fav.length ? fav : App.ha.list('scene')).slice(0, 6);
+    const scenes = (fav.length ? fav : moods()).slice(0, 6);
     return `${cardHead('bulb', 'Lys', `<button class="link" data-act="nav" data-page="house">Alle ›</button>`)}
       ${!ls.length && !scenes.length ? notLinked('Ingen lys fundet i Home Assistant endnu.') : `
       <div class="lights-sum"><b>${on.length}</b><span>af ${ls.length} lys tændt</span></div>
@@ -1464,7 +1466,7 @@
   }
 
   function pageHouse() {
-    const ls = lightList(), scenes = App.ha.list('scene');
+    const ls = lightList(), scenes = moods();
     const extras = cfg().extras.split(/[\s,]+/).filter(id => id && App.ha.get(id));
     const on = ls.filter(l => l.state === 'on').length;
     return `<div class="house">
@@ -1580,7 +1582,7 @@
     return `<datalist id="dl-media_player">${opt(by('media_player'))}</datalist>
       <datalist id="dl-sensor">${opt(by('sensor', 'binary_sensor'))}</datalist>
       <datalist id="dl-lock">${opt([...by('lock'), ...all.filter(s => s.entity_id.startsWith('binary_sensor.') && /lock/.test(s.entity_id))])}</datalist>
-      <datalist id="dl-scene">${opt(by('scene'))}</datalist>
+      <datalist id="dl-scene">${opt(by('script', 'scene'))}</datalist>
       <datalist id="dl-cal">${opt(by('calendar'))}</datalist>
       <datalist id="dl-todo">${opt(by('todo'))}</datalist>
       <datalist id="dl-tv">${opt(by('remote', 'media_player'))}</datalist>
@@ -2103,7 +2105,10 @@
 
     light: el => call('light', 'toggle', { entity_id: el.dataset.id }),
     toggle: el => call('homeassistant', 'toggle', { entity_id: el.dataset.id }),
-    scene: async el => { if (await call('scene', 'turn_on', { entity_id: el.dataset.id })) toast(`✨ ${el.dataset.name}`); },
+    scene: async el => {
+      const d = el.dataset.id.startsWith('script.') ? 'script' : 'scene';
+      if (await call(d, 'turn_on', { entity_id: el.dataset.id })) toast(`✨ ${el.dataset.name}`);
+    },
     'all-off': () => {
       const ids = lightList().filter(l => l.state === 'on').map(l => l.entity_id);
       if (ids.length) call('light', 'turn_off', { entity_id: ids });
