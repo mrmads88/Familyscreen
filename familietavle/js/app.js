@@ -1419,8 +1419,9 @@
   };
   // stemninger = HA-scener + scripts (fx "Stue aktiver" der tænder TV og forstærker)
   const moods = () => [...App.ha.list('script'), ...App.ha.list('scene')];
+  const moodName = s => (cfg().sceneNames || {})[s.entity_id] || s.attributes.friendly_name || s.entity_id;
   const sceneBtn = s => {
-    const n = s.attributes.friendly_name || s.entity_id;
+    const n = moodName(s);
     return `<button class="scene" data-act="scene" data-id="${s.entity_id}" data-name="${esc(n)}"><span>${SCENE_EMOJI(n)}</span>${esc(n)}</button>`;
   };
 
@@ -1684,6 +1685,12 @@
         ${bindField('Vis kun disse lys (tom = alle)', 'settings.lights', c.lights, '', 'light.kokken, light.stue')}
         ${bindField('Ekstra enheder (sensorer, kontakter …)', 'settings.extras', c.extras, '', 'sensor.stue_temperatur, switch.kaffe')}
       </div>
+      ${moods().length ? `<details class="mood-names">
+        <summary>Navne på stemningsknapper</summary>
+        <p class="muted">Skriv det navn knappen skal have på tavlen. Tomt felt = navnet fra Home Assistant.</p>
+        <div class="form-grid">${moods().map(s => `<label class="field"><span>${esc(s.attributes.friendly_name || s.entity_id)}</span>
+          <input data-scene-name="${esc(s.entity_id)}" value="${esc((c.sceneNames || {})[s.entity_id] || '')}" placeholder="${esc(s.attributes.friendly_name || '')}" autocomplete="off"></label>`).join('')}</div>
+      </details>` : ''}
     </div>
 
     <div class="p-section">
@@ -2305,6 +2312,12 @@
       if (/^settings\.(sound|lite)$/.test(el.dataset.bind)) applySettings();
       if (el.dataset.bind === 'settings.saverMin') resetIdle();
       if (el.dataset.bind === 'settings.sync') { Sync.attach(App.ha); render(); }
+      toast('Gemt ✓');
+    } else if (el.dataset.sceneName) {
+      // entity_id indeholder punktum, så navnene gemmes som ét objekt i stedet for via setPath-stien
+      const names = { ...(cfg().sceneNames || {}) }, v = el.value.trim();
+      if (v) names[el.dataset.sceneName] = v; else delete names[el.dataset.sceneName];
+      Store.setPath('settings.sceneNames', names);
       toast('Gemt ✓');
     } else if (el.name === 'color' && el.closest('form')) {
       $('#av-prev')?.style.setProperty('--kc', el.value);

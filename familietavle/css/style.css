@@ -826,3 +826,8 @@ body.lite .reward.ok { animation: none; }
   .bonus-grid { grid-template-columns: repeat(2, 1fr); }
   .sv-clock { font-size: 6rem; }
 }
+
+/* navne på stemningsknapper (Forældre → Hjemmet) */
+.mood-names { margin-top: 1rem; }
+.mood-names summary { cursor: pointer; font-weight: 800; padding: .5rem 0; }
+.mood-names .muted { margin: .2rem 0 .6rem; }
