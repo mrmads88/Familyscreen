@@ -1408,6 +1408,7 @@
   }
   const SCENE_EMOJI = n => {
     n = n.toLowerCase();
+    if (/sluk/.test(n)) return '📴';
     if (/morgen/.test(n)) return '☀️';
     if (/mad|middag|spis/.test(n)) return '🍽️';
     if (/film|tv|bio|aktiv/.test(n)) return '🎬';
