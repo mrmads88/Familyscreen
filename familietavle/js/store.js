@@ -117,7 +117,7 @@ const Store = (() => {
   }
 
   // Indstillinger der kun gælder denne skærm. Alt andet deles med de andre skærme via Home Assistant (js/sync.js).
-  const LOCAL = ['ha', 'lite', 'sound', 'saverMin', 'saverStyle', 'homeLayout', 'setupDone', 'sync'];
+  const LOCAL = ['ha', 'lite', 'sound', 'saverMin', 'saverStyle', 'homeLayout', 'homeLayoutV2', 'setupDone', 'sync'];
   let onSave = null;
 
   let state = load();

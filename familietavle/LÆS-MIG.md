@@ -127,7 +127,7 @@ Tavlen bestiller aldrig: bestilling, betaling og leveringstid vælges i Nemlig-a
 - Et tryk på en klaret opgave fortryder den (med bekræftelse).
 - **To-do** er de voksnes egen liste uden stjerner: giv hinanden en opgave (til hvem, fra hvem og evt. en frist). Det, der haster, står med rødt, og antallet vises på Overblik. Navnene på de voksne rettes under *Forældre → Integrationer*.
 - **Temaer** (*Forældre → Skærm & backup*): jul, nytår, vinter, påske, forår, sommer, efterår og halloween med egne farver og en stille animation (sne, blade, æg …). *Automatisk* skifter selv efter datoen. Samme sted kan menupunkterne få nye navne.
-- **Udseende** (*Forældre → Udseende*): tilpas Overblik (flyt kort, gør dem bredere eller smallere, vis/skjul, fx to-do og indkøbsliste), vælg pauseskærm (stort ur, analogt ur, dagens overblik, årstid eller dæmpet nat) og ret alle faste tekster og menunavne. Overblik og pauseskærm gemmes for hver skærm for sig.
+- **Udseende** (*Forældre → Udseende*): tilpas Overblik (hold fingeren på et kort på Overblik for at flytte det, træk i håndtaget for bredden, gør dem bredere eller smallere, vis/skjul, fx to-do og indkøbsliste), vælg pauseskærm (stort ur, analogt ur, dagens overblik, årstid eller dæmpet nat) og ret alle faste tekster og menunavne. Overblik og pauseskærm gemmes for hver skærm for sig.
 - **Forældre-delen** (PIN) har børn med foto eller figur, opgaver (dage, kun i dag, stjerner), belønninger, bonusstjerner, integrationer, vejr-by, pauseskærm og backup.
 - **Oplåsning af biler** kræver PIN. Låsning gør ikke.
 - **Pauseskærm** med stort ur, vejrudsigt og børnenes status efter et par minutter. Den flytter sig langsomt, så skærmen ikke brænder ind.

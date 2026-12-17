@@ -371,12 +371,12 @@
         <div class="kid-row">${kids.map(kidCard).join('') || `<div class="empty">Tilføj børn under Forældre 🔒</div>`}</div></section>` },
       { id: 'music', name: T('media.music'), sp: 25, html: () => `<section class="card w-music">${musicWidget(true)}</section>` },
       { id: 'plan', name: T('home.today'), sp: 12, html: homePlanCard },
+      { id: 'todo', name: T('todo.title'), sp: 12, html: homeTodoCard },
+      { id: 'shop', name: T('shop.title'), sp: 12, html: () => (shopEntity() || nemligIds()) ? `<section class="card w-shop">${shopEntity() ? shopBlock(true) : cardHead('cart', esc(T('shop.title')))}${nemligLine()}</section>` : '' },
       ...cfg().cars.map(c => ({ id: 'car:' + c.id, name: c.name || 'Bil', sp: 12, html: () => `<section class="card w-car">${carWidget(c, true)}</section>` })),
       { id: 'lights', name: T('house.lights'), sp: 12, html: () => `<section class="card w-lights">${lightsWidget()}</section>` },
       { id: 'stream', name: T('home.stream'), sp: 12, html: () => `<section class="card w-stream">${cardHead('tv', esc(T('home.stream')), `<button class="link" data-act="nav" data-page="media">Alle ›</button>`)}
           <div class="stream-grid mini">${streams().slice(0, 6).map(streamTile).join('')}</div></section>` },
-      { id: 'todo', name: T('todo.title'), sp: 12, html: homeTodoCard },
-      { id: 'shop', name: T('shop.title'), sp: 20, hide: true, html: () => shopEntity() ? `<section class="card w-shop">${shopBlock(true)}</section>` : '' },
     ];
     return w;
   }
@@ -384,13 +384,19 @@
   function homeLayout() {
     const all = homeWidgets(), saved = cfg().homeLayout || [];
     const out = [];
-    saved.forEach(x => { const w = all.find(a => a.id === x.id); if (w) out.push({ ...w, sp: x.sp || w.sp, hide: !!x.hide }); });
+    // opstillinger gemt før to-do og indkøb blev egne kort: vis dem
+    const old = id => !cfg().homeLayoutV2 && (id === 'shop' || id === 'todo');
+    saved.forEach(x => { const w = all.find(a => a.id === x.id); if (w) out.push({ ...w, sp: x.sp || w.sp, hide: !!x.hide && !old(x.id) }); });
     all.forEach(w => { if (!out.some(o => o.id === w.id)) out.push({ ...w }); });
     return out;
   }
   // to-do er sit eget kort – kun når det er skjult, nævnes to-dos i "I dag"-kortet
-  const todoHidden = () => !!(cfg().homeLayout || []).find(x => x.id === 'todo')?.hide;
-  const saveHomeLayout = L => Store.setPath('settings.homeLayout', L.map(w => ({ id: w.id, sp: w.sp, hide: !!w.hide })));
+  const cardHidden = id => !!homeLayout().find(w => w.id === id)?.hide;
+  const todoHidden = () => cardHidden('todo');
+  const saveHomeLayout = L => {
+    Store.state.settings.homeLayoutV2 = true;
+    Store.setPath('settings.homeLayout', L.map(w => ({ id: w.id, sp: w.sp, hide: !!w.hide })));
+  };
   function homeTodoCard() {
     const open = todoOpen().sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || a.at - b.at);
     return `<section class="card w-todo">${cardHead('list', esc(navLabel(PAGES.find(p => p.id === 'todo'))), `<button class="link" data-act="nav" data-page="todo">Åbn ›</button>`)}
@@ -403,24 +409,7 @@
       ${open.length > 5 ? `<button class="link" data-act="nav" data-page="todo">+ ${open.length - 5} mere</button>` : ''}</div></section>`;
   }
 
-  function pageHome() {
-    if (App.homeEdit || cfg().homeLayout) return pageHomeCustom();
-    const kids = S().kids;
-    return `<div class="home-grid">
-      <section class="card w-kids">
-        ${cardHead('star', esc(T('home.kids')), `<button class="link" data-act="nav" data-page="kids">Åbn ›</button>`)}
-        <div class="kid-row">${kids.map(kidCard).join('') || `<div class="empty">Tilføj børn under Forældre 🔒</div>`}</div>
-      </section>
-      <section class="card w-music">${musicWidget(true)}</section>
-      <div class="home-row2">
-        <div class="home-stack">${homePlanCard()}${homeTodoCard()}</div>
-        ${cfg().cars.map(c => `<section class="card w-car">${carWidget(c, true)}</section>`).join('')}
-        <section class="card w-lights">${lightsWidget()}</section>
-        <section class="card w-stream">${cardHead('tv', esc(T('home.stream')), `<button class="link" data-act="nav" data-page="media">Alle ›</button>`)}
-          <div class="stream-grid mini">${streams().slice(0, 6).map(streamTile).join('')}</div></section>
-      </div>
-    </div>`;
-  }
+  function pageHome() { return pageHomeCustom(); }
 
   function pageHomeCustom() {
     const L = homeLayout(), edit = !!App.homeEdit;
@@ -429,7 +418,7 @@
       if (w.hide && !edit) return '';
       const inner = w.html() || `<section class="card hw-empty">${esc(w.name)}<small>Intet at vise lige nu</small></section>`;
       const tools = edit ? `<div class="hw-tools">
-        <b class="hw-name">${esc(w.name)}</b>
+        <b class="hw-name">${ic('expand')}${esc(w.name)}</b>
         <div class="hw-row">
           <button data-act="hw-move" data-i="${i}" data-d="-1" ${i ? '' : 'disabled'} aria-label="Flyt frem">${ic('back')}</button>
           <button data-act="hw-size" data-i="${i}" data-d="-1" aria-label="Smallere">−</button>
@@ -437,10 +426,11 @@
           <button data-act="hw-size" data-i="${i}" data-d="1" aria-label="Bredere">+</button>
           <button data-act="hw-move" data-i="${i}" data-d="1" ${i < L.length - 1 ? '' : 'disabled'} aria-label="Flyt tilbage" class="flip">${ic('back')}</button>
         </div>
-        <button class="hw-hide" data-act="hw-hide" data-i="${i}">${w.hide ? 'Vis kortet' : 'Skjul'}</button></div>` : '';
-      return `<div class="hw ${edit ? 'edit' : ''} ${w.hide ? 'hidden' : ''}" style="--sp:${w.sp};--spn:${w.sp >= 30 ? 60 : 30}">${inner}${tools}</div>`;
+        <button class="hw-hide" data-act="hw-hide" data-i="${i}">${w.hide ? 'Vis kortet' : 'Skjul'}</button></div>
+        <div class="hw-grip" data-grip="${i}" aria-label="Træk for at ændre bredden"><i></i></div>` : '';
+      return `<div class="hw ${edit ? 'edit' : ''} ${w.hide ? 'hidden' : ''}" data-hw="${esc(w.id)}" style="--sp:${w.sp};--spn:${w.sp >= 30 ? 60 : 30}">${inner}${tools}</div>`;
     };
-    return `${edit ? `<div class="hw-bar card">${ic('edit')}<span><b>Tilpas Overblik</b><small>Flyt kortene med pilene, gør dem bredere eller smallere med − og +, eller skjul dem. Gælder kun denne skærm.</small></span>
+    return `${edit ? `<div class="hw-bar card">${ic('edit')}<span><b>Tilpas Overblik</b><small>Træk et kort for at flytte det. Træk i håndtaget i højre side (eller brug − +) for at ændre bredden. Skjul de kort, I ikke bruger. Gælder kun denne skærm.</small></span>
         <button class="btn ghost sm" data-act="hw-reset">Nulstil</button><button class="btn primary sm" data-act="hw-done">${ic('check')}Færdig</button></div>` : ''}
       <div class="home-grid custom">${L.map(item).join('')}</div>`;
   }
@@ -746,15 +736,15 @@
   // Overblik: dagens aftaler + indkøbslisten i ét kort
   function homePlanCard() {
     const cals = calEntities(), sid = shopEntity();
-    if (!cals.length && !sid && !(todoHidden() && todoOpen().length)) return '';
+    if (!cals.length && !(cardHidden('shop') && sid) && !(todoHidden() && todoOpen().length)) return '';
     setTimeout(() => { loadEvents(); if (!App.shopAt) loadShop(); }, 0);
     const today = eventsOn(new Date());
     const open = (App.shop || []).filter(i => i.status !== 'completed');
     return `<section class="card w-plan">
       ${cardHead('cal', esc(T('home.today')), `<button class="link" data-act="nav" data-page="plan">Kalender ›</button>`)}
       ${cals.length ? (today.length ? `<div class="agenda mini">${today.slice(0, 3).map(eventRow).join('')}</div>` : '<div class="ev empty">Intet i kalenderen i dag</div>') : ''}
-      ${sid ? `<button class="shop-line" data-act="nav" data-page="shop">${ic('cart')}<b>${open.length}</b>&nbsp;${open.length === 1 ? 'vare' : 'varer'} på indkøbslisten</button>` : ''}
-      ${nemligLine()}
+      ${sid && cardHidden('shop') ? `<button class="shop-line" data-act="nav" data-page="shop">${ic('cart')}<b>${open.length}</b>&nbsp;${open.length === 1 ? 'vare' : 'varer'} på indkøbslisten</button>` : ''}
+      ${cardHidden('shop') ? nemligLine() : ''}
       ${todoHidden() ? todoLine() : ''}
     </section>`;
   }
@@ -2511,6 +2501,87 @@
     clearInterval(driftT);
     resetIdle();
   });
+
+  /* ---------- Overblik: hold fingeren på et kort for at flytte det ---------- */
+  (() => {
+    let press = null, drag = null, grip = null, eatClick = false;
+    const HOLD = 600;
+    const enterEdit = () => {
+      const go = () => { App.homeEdit = true; FX.sound('tap'); render(); toast('Træk kortene rundt – tryk Færdig når du er klar'); };
+      if (parentOk()) return go();
+      askPin('Tilpas Overblik').then(ok => { if (ok) go(); });
+    };
+    const order = () => $$('#page-home .hw').map(x => x.dataset.hw);
+    function saveOrder() {
+      const L = homeLayout(), ids = order();
+      L.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+      saveHomeLayout(L);
+    }
+    function place(e) {
+      const el = drag.el;
+      el.style.transform = 'none';
+      const r = el.getBoundingClientRect();
+      el.style.transform = `translate(${e.clientX - drag.gx - r.left}px, ${e.clientY - drag.gy - r.top}px) scale(1.03)`;
+    }
+    document.addEventListener('pointerdown', e => {
+      if (App.page !== 'home' || e.button > 0) return;
+      const g = e.target.closest('[data-grip]');
+      if (g && App.homeEdit) {
+        const hw = g.closest('.hw'), box = hw.parentElement.getBoundingClientRect();
+        grip = { hw, left: hw.getBoundingClientRect().left, W: box.width, i: +g.dataset.grip };
+        e.preventDefault(); return;
+      }
+      const hw = e.target.closest('#page-home .hw');
+      if (!hw || (App.homeEdit && e.target.closest('button'))) return;
+      press = { hw, x: e.clientX, y: e.clientY, t: setTimeout(() => {
+        if (!press) return;
+        if (!App.homeEdit) { eatClick = true; press = null; enterEdit(); return; }
+        const r = hw.getBoundingClientRect();
+        drag = { el: hw, gx: press.x - r.left, gy: press.y - r.top };
+        hw.classList.add('dragging'); document.body.classList.add('hw-dragging');
+        FX.sound('tap');
+      }, App.homeEdit ? 220 : HOLD) };
+    }, true);
+    document.addEventListener('pointermove', e => {
+      if (grip) {
+        const v = HW_SIZES.map(([x]) => x), want = (e.clientX - grip.left) / grip.W * 60;
+        const sp = v.reduce((b, x) => (Math.abs(x - want) < Math.abs(b - want) ? x : b), v[0]);
+        grip.hw.style.setProperty('--sp', sp); grip.hw.style.setProperty('--spn', sp >= 30 ? 60 : 30);
+        const lab = grip.hw.querySelector('.hw-sz'); if (lab) lab.textContent = HW_SIZES.find(([x]) => x === sp)[1];
+        grip.sp = sp; return;
+      }
+      if (press && !drag && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) { clearTimeout(press.t); press = null; }
+      if (!drag) return;
+      place(e);
+      const over = document.elementsFromPoint(e.clientX, e.clientY).map(x => x.closest?.('.hw')).find(x => x && x !== drag.el);
+      if (over) {
+        const r = over.getBoundingClientRect(), after = e.clientX > r.left + r.width / 2;
+        if (after ? over.nextElementSibling !== drag.el : over.previousElementSibling !== drag.el) {
+          over.parentElement.insertBefore(drag.el, after ? over.nextElementSibling : over);
+          place(e);
+        }
+      }
+    }, true);
+    const end = () => {
+      if (press) { clearTimeout(press.t); press = null; }
+      if (grip) {
+        const g = grip; grip = null;
+        if (g.sp) { const L = homeLayout(); L[g.i].sp = g.sp; saveHomeLayout(L); render(); }
+        return;
+      }
+      if (!drag) return;
+      drag.el.classList.remove('dragging'); drag.el.style.transform = '';
+      document.body.classList.remove('hw-dragging');
+      drag = null; eatClick = true;
+      saveOrder(); render();
+    };
+    document.addEventListener('pointerup', end, true);
+    document.addEventListener('pointercancel', end, true);
+    // på iPad: stop siden i at rulle, mens et kort trækkes
+    document.addEventListener('touchmove', e => { if (drag || grip) e.preventDefault(); }, { passive: false });
+    // klikket efter et langt tryk eller et træk skal ikke også trykke på knappen i kortet
+    document.addEventListener('click', e => { if (eatClick) { eatClick = false; e.stopPropagation(); e.preventDefault(); } }, true);
+  })();
 
   /* ================= handlinger ================= */
   const formOf = el => el.closest('form');
