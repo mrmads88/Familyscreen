@@ -91,6 +91,8 @@ const Store = (() => {
         nemlig: '',
         calColors: '',
         adults: 'Mor, Far',
+        theme: 'auto',
+        navNames: {},
         sync: true,
         quickItems:'Mælk, Rugbrød, Franskbrød, Æg, Smør, Ost, Pålæg, Frugt, Grønt, Kaffe, Yoghurt, Toiletpapir',
         streaming: STREAMING.map(x => ({ ...x })),

@@ -165,10 +165,14 @@
   function renderRail() {
     $('#rail').innerHTML = `
       <div class="rail-logo" aria-hidden="true">${ic('home')}</div>
-      ${PAGES.map(p => `<button data-act="nav" data-page="${p.id}">${ic(p.icon)}<span>${p.label}</span></button>`).join('')}
+      ${PAGES.map(p => `<button data-act="nav" data-page="${p.id}">${ic(p.icon)}<span>${esc(navLabel(p))}</span></button>`).join('')}
       <div class="rail-spacer"></div>
-      <button data-act="nav" data-page="parent">${ic('shield')}<span>Forældre</span></button>`;
+      <button data-act="nav" data-page="parent">${ic('shield')}<span>${esc(navLabel(PARENT_PAGE))}</span></button>`;
+    $$('#rail [data-page]').forEach(b => b.classList.toggle('active', b.dataset.page === App.page));
   }
+  // menupunkternes navne kan rettes under Forældre → Skærm & backup
+  const PARENT_PAGE = { id: 'parent', label: 'Forældre', icon: 'shield' };
+  const navLabel = p => (cfg().navNames || {})[p.id] || p.label;
 
   function nav(page) {
     if (page === 'parent' && !parentOk()) {
@@ -262,7 +266,7 @@
 
   function renderTopbar() {
     const now = new Date();
-    $('#greet').textContent = greeting(now) + ' 👋';
+    $('#greet').textContent = greeting(now) + ' ' + Theme.current.deco;
     $('#date').textContent = dateText(now);
     $('#clock').textContent = clockText(now);
     const w = App.weather;
@@ -1993,9 +1997,33 @@
     ${datalists()}`;
   }
 
+  function themeSection(c) {
+    const choice = c.theme || 'auto', auto = Theme.byId(Theme.seasonal());
+    const sw = t => `background: radial-gradient(90% 120% at 20% 0%, ${t.v.b1}, transparent 70%), radial-gradient(90% 120% at 100% 100%, ${t.v.b2}, transparent 70%), ${t.v.top};`;
+    const card = (id, t, name, sub) => `<button class="theme-card ${choice === id ? 'on' : ''}" data-act="theme" data-id="${id}" style="${sw(t)}">
+      <span class="th-deco">${t.deco}</span><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}
+      <i class="th-dots"><em style="background:${t.v.accent}"></em><em style="background:${t.v.accent2}"></em></i></button>`;
+    const groups = [...new Set(Theme.THEMES.map(t => t.group))];
+    return `<div class="p-section">
+      <h3>Tema</h3>
+      <p class="muted">Farver, baggrund og en stille animation bag kortene. <b>Automatisk</b> skifter selv efter årstiden: jul i december, nytår, vinter, påske, forår, sommer, efterår og halloween.</p>
+      <div class="theme-grid">${card('auto', auto, 'Automatisk', 'Nu: ' + auto.group + ' · ' + auto.name)}</div>
+      ${groups.map(g => `<div class="theme-group"><span>${esc(g)}</span><div class="theme-grid">
+        ${Theme.THEMES.filter(t => t.group === g).map(t => card(t.id, t, t.name)).join('')}</div></div>`).join('')}
+      ${c.lite ? '<p class="muted">Animationerne er slået fra, fordi "Lette effekter" er slået til.</p>' : ''}
+    </div>
+    <div class="p-section">
+      <h3>Navne i menuen</h3>
+      <p class="muted">Skriv et nyt navn til et menupunkt. Tomt felt = standardnavnet. Gælder alle skærme.</p>
+      <div class="form-grid">${[...PAGES, PARENT_PAGE].map(p => `<label class="field"><span>${ic(p.icon)}${esc(p.label)}</span>
+        <input data-nav-name="${p.id}" value="${esc((c.navNames || {})[p.id] || '')}" placeholder="${esc(p.label)}" maxlength="14" autocomplete="off"></label>`).join('')}</div>
+    </div>`;
+  }
+
   function pScreen() {
     const c = cfg();
     return `
+    ${themeSection(c)}
     <div class="p-section">
       <h3>Vejr</h3>
       <div class="row"><input id="city" value="${esc(c.weather.name)}" placeholder="Søg efter by…" autocomplete="off">
@@ -2366,6 +2394,11 @@
     'nm-search': () => nemligSearch(),
     'nm-basket': () => nemligBasket(),
     'nm-qr': () => nemligQr(),
+    theme: el => {
+      Store.setPath('settings.theme', el.dataset.id);
+      applySettings(); FX.sound('tap'); render();
+      toast(el.dataset.id === 'auto' ? `Tema: automatisk (${Theme.current.name})` : `Tema: ${Theme.current.name}`);
+    },
     'todo-add': () => todoAdd(),
     'todo-opt': el => {
       const d = td(), k = el.dataset.k, v = el.dataset.v;
@@ -2682,6 +2715,12 @@
       if (el.dataset.bind === 'settings.saverMin') resetIdle();
       if (el.dataset.bind === 'settings.sync') { Sync.attach(App.ha); render(); }
       toast('Gemt ✓');
+    } else if (el.dataset.navName) {
+      const names = { ...(cfg().navNames || {}) }, v = el.value.trim();
+      if (v) names[el.dataset.navName] = v; else delete names[el.dataset.navName];
+      Store.setPath('settings.navNames', names);
+      renderRail();
+      toast('Gemt ✓');
     } else if (el.dataset.sceneName) {
       // entity_id indeholder punktum, så navnene gemmes som ét objekt i stedet for via setPath-stien
       const names = { ...(cfg().sceneNames || {}) }, v = el.value.trim();
@@ -2714,6 +2753,9 @@
   function applySettings() {
     FX.setSound(cfg().sound);
     document.body.classList.toggle('lite', !!cfg().lite);
+    Theme.apply(cfg().theme || 'auto', { lite: !!cfg().lite });
+    if ($('#rail').innerHTML) renderRail();
+    renderTopbar();
     resetIdle();
   }
 
