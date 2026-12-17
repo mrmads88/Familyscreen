@@ -52,6 +52,7 @@
     cart: '<path d="M3 4h2.2l2.3 11h10.8l2-8H6.3"/><circle cx="9.5" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/>',
     search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
     qr: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM18 20h3M21 14v3"/>',
+    list: '<path d="M10 6h10M10 12h10M10 18h10"/><path d="m3.5 6 1.5 1.5L7.5 5M3.5 12l1.5 1.5L7.5 11"/><circle cx="5.5" cy="18" r="1.4"/>',
     truck: '<path d="M2 6h11v10H2zM13 9h4.5l3.5 3.5V16h-8"/><circle cx="6.5" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>',
   };
   const ic = (n, c = '') => `<svg class="ic ${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ''}</svg>`;
@@ -68,6 +69,7 @@
     { id: 'kids', label: 'Opgaver', icon: 'star' },
     { id: 'plan', label: 'Kalender', icon: 'cal' },
     { id: 'shop', label: 'Indkøb', icon: 'cart' },
+    { id: 'todo', label: 'To-do', icon: 'list' },
     { id: 'media', label: 'Musik & TV', icon: 'tv' },
     { id: 'house', label: 'Hjemmet', icon: 'bulb' },
     { id: 'cars', label: 'Biler', icon: 'car' },
@@ -142,19 +144,20 @@
   }
 
   let rt;
+  const TYPE_IDS = ['shop-input', 'todo-input'];
   function softRender() {
     watchPlanData();
-    if (!['home', 'kids', 'plan', 'shop', 'media', 'house', 'cars'].includes(App.page)) return;
+    if (!['home', 'kids', 'plan', 'shop', 'todo', 'media', 'house', 'cars'].includes(App.page)) return;
     if (!App.pendingRender && App.used && sigOf(App.used) === App.sig) return; // intet relevant er ændret
     // vent med at tegne forfra mens man trykker, har en dialog åben eller skriver i indkøbslisten
-    const typing = () => document.activeElement?.id === 'shop-input' && document.activeElement.value;
+    const typing = () => TYPE_IDS.includes(document.activeElement?.id) && document.activeElement.value;
     if (App.pointerDown || $('.modal-back') || typing()) { App.pendingRender = true; return; }
     clearTimeout(rt);
     rt = setTimeout(() => {
       if (typing()) { App.pendingRender = true; return; }
-      const refocus = document.activeElement?.id === 'shop-input';
+      const refocus = TYPE_IDS.includes(document.activeElement?.id) ? document.activeElement.id : '';
       render();
-      if (refocus) $('#shop-input')?.focus({ preventScroll: true });
+      if (refocus) $('#' + refocus)?.focus({ preventScroll: true });
     }, 250);
   }
 
@@ -186,7 +189,7 @@
   }
 
   const RENDER = {
-    home: pageHome, kids: pageKids, plan: pagePlan, shop: pageShop, media: pageMedia, house: pageHouse, cars: pageCars, parent: pageParent,
+    home: pageHome, kids: pageKids, plan: pagePlan, shop: pageShop, todo: pageTodo, media: pageMedia, house: pageHouse, cars: pageCars, parent: pageParent,
   };
 
   function render() {
@@ -655,7 +658,7 @@
   // Overblik: dagens aftaler + indkøbslisten i ét kort
   function homePlanCard() {
     const cals = calEntities(), sid = shopEntity();
-    if (!cals.length && !sid) return '';
+    if (!cals.length && !sid && !todoOpen().length) return '';
     setTimeout(() => { loadEvents(); if (!App.shopAt) loadShop(); }, 0);
     const today = eventsOn(new Date());
     const open = (App.shop || []).filter(i => i.status !== 'completed');
@@ -664,6 +667,7 @@
       ${cals.length ? (today.length ? `<div class="agenda mini">${today.slice(0, 3).map(eventRow).join('')}</div>` : '<div class="ev empty">Intet i kalenderen i dag</div>') : ''}
       ${sid ? `<button class="shop-line" data-act="nav" data-page="shop">${ic('cart')}<b>${open.length}</b>&nbsp;${open.length === 1 ? 'vare' : 'varer'} på indkøbslisten</button>` : ''}
       ${nemligLine()}
+      ${todoLine()}
     </section>`;
   }
 
@@ -1099,6 +1103,138 @@
         <span class="grow"></span>
         <button type="button" class="btn ghost" data-act="close-modal">Annullér</button>
         <button type="button" class="btn primary" data-act="save-event">Gem aftale</button></div>
+    </form>`);
+  }
+
+  /* ================= TO-DO (de voksnes liste) ================= */
+  // Små opgaver de voksne giver hinanden. Ingen stjerner – bare en liste, der deles mellem skærmene.
+  const ADULT_COLORS = ['#a78bfa', '#4cc9ff', '#ffb547', '#30e3a0', '#ff7a59', '#f472b6'];
+  function adults() {
+    const names = String(cfg().adults || '').split(',').map(x => x.trim()).filter(Boolean);
+    const rules = calRules();
+    const labels = Object.values(App.gcol || {}).flatMap(g => [...(g.labels?.values() || [])]);
+    return names.map((name, i) => {
+      const k = name.toLowerCase();
+      const color = labels.find(l => l.name?.toLowerCase() === k && l.color)?.color
+        || rules.find(r => r.word.toLowerCase() === k)?.color || ADULT_COLORS[i % ADULT_COLORS.length];
+      return { name, color };
+    });
+  }
+  const adultColor = name => adults().find(a => a.name.toLowerCase() === String(name).toLowerCase())?.color || 'var(--muted)';
+  const todoOpen = () => (S().todos || []).filter(t => !t.done);
+  const todoFor = (t, who) => !who || !t.to || t.to.toLowerCase() === who.toLowerCase();
+  const isoOf = d => Store.dkey(d);
+  function dueChoices() {
+    const t = new Date(), add = n => { const d = new Date(t); d.setDate(d.getDate() + n); return isoOf(d); };
+    const dw = Store.dow(t); // 0 = mandag
+    return [['', 'Ingen'], [add(0), 'I dag'], [add(1), 'I morgen'], [dw >= 5 ? add(0) : add(5 - dw), 'Weekend'], [add(7 - dw), 'Næste uge']];
+  }
+  function dueInfo(due) {
+    if (!due) return null;
+    const d = new Date(due + 'T12:00'), today = isoOf(new Date());
+    if (due < today) return { cls: 'late', label: 'For sent · ' + d.toLocaleDateString('da-DK', { weekday: 'short', day: 'numeric', month: 'short' }) };
+    if (due === today) return { cls: 'today', label: 'I dag' };
+    const days = Math.round((d - new Date(today + 'T12:00')) / 864e5);
+    return { cls: '', label: days < 7 ? dayLabel(d) : cap(d.toLocaleDateString('da-DK', { day: 'numeric', month: 'short' })) };
+  }
+  const TD_FROM = 'familietavle.todoFra';
+  function td() {
+    if (!App.td) {
+      let from = ''; try { from = localStorage.getItem(TD_FROM) || ''; } catch (e) { /* ok */ }
+      App.td = { text: '', to: '', from, due: '', who: '' };
+    }
+    return App.td;
+  }
+
+  function pageTodo() {
+    const A = adults(), d = td(), all = S().todos || [];
+    const open = todoOpen().filter(t => todoFor(t, d.who))
+      .sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || a.at - b.at);
+    const done = all.filter(t => t.done && todoFor(t, d.who) && Date.now() - t.done < 7 * 864e5).sort((a, b) => b.done - a.done);
+    const n = who => todoOpen().filter(t => todoFor(t, who)).length;
+    const pick = (k, v, label, color) => `<button class="tchip ${d[k] === v ? 'on' : ''}" style="--ec:${color}" data-act="todo-opt" data-k="${k}" data-v="${esc(v)}">${label}</button>`;
+    const person = a => `<b class="dot"></b>${esc(a.name)}`;
+    const dues = dueChoices();
+    const custom = d.due && !dues.some(([v]) => v === d.due);
+    return `<div class="todo-wrap">
+      <section class="card todo-card">
+        ${cardHead('list', 'To-do for de voksne')}
+        <div class="seg todo-filter">${[['', 'Alle'], ...A.map(a => [a.name, esc(a.name)])].map(([v, l]) =>
+          `<button class="${d.who === v ? 'on' : ''}" data-act="todo-who" data-v="${esc(v)}">${l} <small>${n(v)}</small></button>`).join('')}</div>
+        <div class="todo-new">
+          <div class="shop-add"><input id="todo-input" placeholder="Hvad skal huskes? Fx ring til tandlægen" autocomplete="off" enterkeyhint="done" value="${esc(d.text)}">
+            <button class="btn primary" data-act="todo-add" aria-label="Tilføj">${ic('plus')}</button></div>
+          <div class="todo-opts">
+            <div class="todo-opt"><span>Til</span>${A.map(a => pick('to', a.name, person(a), a.color)).join('')}${pick('to', '', 'Alle voksne', 'var(--accent)')}</div>
+            <div class="todo-opt"><span>Fra</span>${A.map(a => pick('from', a.name, person(a), a.color)).join('')}</div>
+            <div class="todo-opt"><span>Frist</span>${dues.map(([v, l]) => pick('due', v, l, 'var(--accent)')).join('')}
+              <label class="tchip tdate ${custom ? 'on' : ''}" style="--ec:var(--accent)">${ic('cal')}<input type="date" id="todo-date" value="${custom ? d.due : ''}" aria-label="Vælg dato"></label></div>
+          </div>
+        </div>
+        <div class="todo-list">${open.map(todoRow).join('') || `<div class="empty">${d.who ? `Intet på listen til ${esc(d.who)} 🎉` : 'Ingen to-dos – nyd det 🎉'}</div>`}
+          ${done.length ? `<div class="shop-done-h">Klaret (${done.length}) <button class="link" data-act="todo-clear">Ryd</button></div>
+            ${done.map(todoRow).join('')}` : ''}
+        </div>
+      </section>
+    </div>`;
+  }
+
+  function todoRow(t) {
+    const due = !t.done && dueInfo(t.due);
+    const to = t.to ? `<span class="todo-to" style="--ec:${adultColor(t.to)}"><b class="dot"></b>${esc(t.to)}</span>` : '<span class="todo-to all">Alle voksne</span>';
+    const from = t.from && t.from !== t.to ? `<span>fra ${esc(t.from)}</span>` : '';
+    return `<div class="todo-item ${t.done ? 'done' : ''} ${due ? due.cls : ''}" style="--ec:${t.to ? adultColor(t.to) : 'var(--accent)'}">
+      <button class="todo-check" data-act="todo-toggle" data-id="${t.id}" aria-label="${t.done ? 'Fortryd' : 'Klaret'}"><i>${t.done ? ic('check') : ''}</i></button>
+      <button class="todo-body" data-act="todo-edit" data-id="${t.id}">
+        <b>${esc(t.title)}</b>
+        <span class="todo-meta">${to}${from}${due ? `<span class="todo-due">${ic('cal')}${due.label}</span>` : ''}</span>
+        ${t.note ? `<small class="todo-note">${esc(t.note)}</small>` : ''}
+      </button>
+    </div>`;
+  }
+
+  // én linje på Overblik
+  function todoLine() {
+    const open = todoOpen();
+    if (!open.length) return '';
+    const today = isoOf(new Date()), late = open.filter(t => t.due && t.due <= today).length;
+    return `<button class="shop-line" data-act="nav" data-page="todo">${ic('list')}<b>${open.length}</b>&nbsp;${open.length === 1 ? 'to-do' : 'to-dos'} til de voksne${late ? `<span class="todo-late-n">${late} haster</span>` : ''}</button>`;
+  }
+
+  function todoAdd() {
+    const d = td(), inp = $('#todo-input');
+    const title = String(inp?.value ?? d.text).trim();
+    if (!title) { toast('Skriv hvad der skal huskes', 'bad'); inp?.focus(); return; }
+    Store.upsert('todos', { id: Store.uid(), title: cap(title), to: d.to, from: d.from, due: d.due, note: '', at: Date.now(), done: 0 });
+    d.text = ''; d.due = '';
+    FX.sound('tap');
+    toast(`✓ Tilføjet${d.to ? ' til ' + d.to : ''}`);
+    render();
+  }
+
+  function todoModal(t) {
+    const A = adults();
+    const chip = (name, value, label, color, on) => `<label class="who-chip" style="--ec:${color}">
+      <input type="radio" name="${name}" value="${esc(value)}" ${on ? 'checked' : ''}><span>${label}</span></label>`;
+    const known = n => !n || A.some(a => a.name === n);
+    const extra = (name, v) => known(v) ? '' : chip(name, v, `<b class="dot"></b>${esc(v)}`, 'var(--muted)', true);
+    modal(`<form class="form" onsubmit="return false">
+      <h2>Ret to-do</h2>
+      <input type="hidden" name="id" value="${t.id}">
+      <label class="field"><span>Hvad</span><input name="title" autocomplete="off" value="${esc(t.title)}"></label>
+      <div class="field"><span>Til</span><div class="who-pick">
+        ${A.map(a => chip('to', a.name, `<b class="dot"></b>${esc(a.name)}`, a.color, t.to === a.name)).join('')}${extra('to', t.to)}
+        ${chip('to', '', 'Alle voksne', 'var(--accent)', !t.to)}</div></div>
+      <div class="field"><span>Fra</span><div class="who-pick">
+        ${chip('from', '', 'Ingen', 'var(--line)', !t.from)}
+        ${A.map(a => chip('from', a.name, `<b class="dot"></b>${esc(a.name)}`, a.color, t.from === a.name)).join('')}${extra('from', t.from)}</div></div>
+      <label class="field"><span>Frist (valgfri)</span><input name="due" type="date" value="${t.due || ''}"></label>
+      <label class="field"><span>Note (valgfri)</span><textarea name="note" rows="2">${esc(t.note || '')}</textarea></label>
+      <div class="form-actions">
+        <button type="button" class="btn ghost danger" data-act="todo-delete">Slet</button>
+        <span class="grow"></span>
+        <button type="button" class="btn ghost" data-act="close-modal">Annullér</button>
+        <button type="button" class="btn primary" data-act="todo-save">Gem</button></div>
     </form>`);
   }
 
@@ -1823,6 +1959,12 @@
     </div>
 
     <div class="p-section">
+      <h3>To-do for de voksne</h3>
+      <label class="field"><span>De voksne (adskil med komma). Har et navn en farve i kalenderen, bruges den også her.</span>
+        <input data-bind="settings.adults" value="${esc(c.adults || '')}" placeholder="Mor, Far" autocomplete="off"></label>
+    </div>
+
+    <div class="p-section">
       <h3>Hjemmet</h3>
       <div class="form-grid">
         ${bindField('Foretrukne stemninger på Overblik (op til 6)', 'settings.scenes', c.scenes, 'scene', 'scene.stue_klar, scene.spisestue_daempet')}
@@ -2224,6 +2366,40 @@
     'nm-search': () => nemligSearch(),
     'nm-basket': () => nemligBasket(),
     'nm-qr': () => nemligQr(),
+    'todo-add': () => todoAdd(),
+    'todo-opt': el => {
+      const d = td(), k = el.dataset.k, v = el.dataset.v;
+      d[k] = k === 'due' || d[k] !== v ? v : k === 'from' ? '' : v;
+      if (k === 'from') { try { localStorage.setItem(TD_FROM, d.from); } catch (e) { /* ok */ } }
+      FX.sound('tap'); render();
+    },
+    'todo-who': el => { td().who = el.dataset.v; FX.sound('tap'); render(); },
+    'todo-toggle': el => {
+      const t = (S().todos || []).find(x => x.id === el.dataset.id);
+      if (!t) return;
+      const done = !t.done;
+      Store.upsert('todos', { id: t.id, done: done ? Date.now() : 0, doneBy: done ? td().from : '' });
+      FX.sound(done ? 'ding' : 'undo');
+      if (done) { const r = el.getBoundingClientRect(); FX.burst(r.left + r.width / 2, r.top + r.height / 2, { count: 26, power: .5 }); }
+      render();
+    },
+    'todo-edit': el => { const t = (S().todos || []).find(x => x.id === el.dataset.id); if (t) todoModal(t); },
+    'todo-save': el => {
+      const fd = new FormData(formOf(el)), title = String(fd.get('title') || '').trim();
+      if (!title) return toast('Skriv hvad der skal huskes', 'bad');
+      Store.upsert('todos', { id: fd.get('id'), title, to: fd.get('to') || '', from: fd.get('from') || '', due: fd.get('due') || '', note: String(fd.get('note') || '').trim() });
+      closeModal(el.closest('.modal-back')); toast('Gemt ✓'); render();
+    },
+    'todo-delete': async el => {
+      const id = new FormData(formOf(el)).get('id'), m = el.closest('.modal-back');
+      if (!await confirmDialog('Slet to-do?', (S().todos || []).find(x => x.id === id)?.title || '', 'Slet')) return;
+      Store.remove('todos', id); closeModal(m); render();
+    },
+    'todo-clear': () => {
+      const who = td().who;
+      Store.state.todos = (S().todos || []).filter(t => !t.done || !todoFor(t, who));
+      Store.persist(); FX.sound('undo'); render();
+    },
     'shop-clear': async () => { if (await call('todo', 'remove_completed_items', { entity_id: shopEntity() })) loadShop(); },
     'new-event': () => newEventModal(),
     'cal-view': el => {
@@ -2544,10 +2720,13 @@
   // Enter i indkøbsfeltet tilføjer varen
   document.addEventListener('keydown', e => {
     if (e.key === 'Enter' && e.target.id === 'shop-input') { e.preventDefault(); ACT['shop-add'](); }
+    if (e.key === 'Enter' && e.target.id === 'todo-input') { e.preventDefault(); todoAdd(); }
     if (e.key === 'Escape' && e.target.id === 'shop-input') nmSuggHide();
   });
   // Nemlig-forslag mens man skriver
   document.addEventListener('input', e => { if (e.target.id === 'shop-input') nmSuggestSoon(e.target.value); });
+  document.addEventListener('input', e => { if (e.target.id === 'todo-input') td().text = e.target.value; });
+  document.addEventListener('change', e => { if (e.target.id === 'todo-date' && e.target.value) { td().due = e.target.value; render(); } });
   // tryk i forslagslisten må ikke tage fokus fra feltet (så tastaturet bliver)
   document.addEventListener('pointerdown', e => { if (e.target.closest('#nm-sugg')) e.preventDefault(); });
   document.addEventListener('click', e => {

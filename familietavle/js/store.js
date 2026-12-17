@@ -63,6 +63,8 @@ const Store = (() => {
       ],
       done: {},
       history: [],
+      todos: [], // de voksnes to-do-liste
+
       settings: {
         pin: '1234',
         sound: true,
@@ -88,6 +90,7 @@ const Store = (() => {
         shopping: '',
         nemlig: '',
         calColors: '',
+        adults: 'Mor, Far',
         sync: true,
         quickItems:'Mælk, Rugbrød, Franskbrød, Æg, Smør, Ost, Pålæg, Frugt, Grønt, Kaffe, Yoghurt, Toiletpapir',
         streaming: STREAMING.map(x => ({ ...x })),
@@ -123,6 +126,9 @@ const Store = (() => {
     // ryd op i gammel historik (> 120 dage)
     const cutoff = dkey(addDays(new Date(), -120));
     Object.keys(s.done).forEach(k => { if (k < cutoff) delete s.done[k]; });
+    // klarede voksen-to-dos ryddes efter 30 dage
+    if (!Array.isArray(s.todos)) s.todos = [];
+    s.todos = s.todos.filter(t => !t.done || Date.now() - t.done < 30 * 864e5);
     return s;
   }
 

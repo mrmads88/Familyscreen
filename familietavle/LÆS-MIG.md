@@ -125,6 +125,7 @@ Tavlen bestiller aldrig: bestilling, betaling og leveringstid vælges i Nemlig-a
 - **Stjerner** spares op til **belønninger**, som I selv laver (fx skærmtid eller vælg aftenens film). En voksen godkender med PIN.
 - **Stime 🔥** tæller dage i træk med alle opgaver klaret. **Ugeprikkerne** viser ugen.
 - Et tryk på en klaret opgave fortryder den (med bekræftelse).
+- **To-do** er de voksnes egen liste uden stjerner: giv hinanden en opgave (til hvem, fra hvem og evt. en frist). Det, der haster, står med rødt, og antallet vises på Overblik. Navnene på de voksne rettes under *Forældre → Integrationer*.
 - **Forældre-delen** (PIN) har børn med foto eller figur, opgaver (dage, kun i dag, stjerner), belønninger, bonusstjerner, integrationer, vejr-by, pauseskærm og backup.
 - **Oplåsning af biler** kræver PIN. Låsning gør ikke.
 - **Pauseskærm** med stort ur, vejrudsigt og børnenes status efter et par minutter. Den flytter sig langsomt, så skærmen ikke brænder ind.
