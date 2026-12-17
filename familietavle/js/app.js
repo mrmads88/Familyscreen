@@ -375,7 +375,7 @@
       { id: 'lights', name: T('house.lights'), sp: 12, html: () => `<section class="card w-lights">${lightsWidget()}</section>` },
       { id: 'stream', name: T('home.stream'), sp: 12, html: () => `<section class="card w-stream">${cardHead('tv', esc(T('home.stream')), `<button class="link" data-act="nav" data-page="media">Alle ›</button>`)}
           <div class="stream-grid mini">${streams().slice(0, 6).map(streamTile).join('')}</div></section>` },
-      { id: 'todo', name: T('todo.title'), sp: 20, hide: true, html: homeTodoCard },
+      { id: 'todo', name: T('todo.title'), sp: 12, html: homeTodoCard },
       { id: 'shop', name: T('shop.title'), sp: 20, hide: true, html: () => shopEntity() ? `<section class="card w-shop">${shopBlock(true)}</section>` : '' },
     ];
     return w;
@@ -388,10 +388,12 @@
     all.forEach(w => { if (!out.some(o => o.id === w.id)) out.push({ ...w }); });
     return out;
   }
+  // to-do er sit eget kort – kun når det er skjult, nævnes to-dos i "I dag"-kortet
+  const todoHidden = () => !!(cfg().homeLayout || []).find(x => x.id === 'todo')?.hide;
   const saveHomeLayout = L => Store.setPath('settings.homeLayout', L.map(w => ({ id: w.id, sp: w.sp, hide: !!w.hide })));
   function homeTodoCard() {
     const open = todoOpen().sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || a.at - b.at);
-    return `<section class="card w-todo">${cardHead('list', esc(T('todo.title')), `<button class="link" data-act="nav" data-page="todo">Åbn ›</button>`)}
+    return `<section class="card w-todo">${cardHead('list', esc(navLabel(PAGES.find(p => p.id === 'todo'))), `<button class="link" data-act="nav" data-page="todo">Åbn ›</button>`)}
       <div class="todo-mini">${open.slice(0, 5).map(t => {
         const due = dueInfo(t.due);
         return `<div class="todo-mini-i ${due ? due.cls : ''}" style="--ec:${t.to ? adultColor(t.to) : 'var(--accent)'}">
@@ -411,7 +413,7 @@
       </section>
       <section class="card w-music">${musicWidget(true)}</section>
       <div class="home-row2">
-        ${homePlanCard()}
+        <div class="home-stack">${homePlanCard()}${homeTodoCard()}</div>
         ${cfg().cars.map(c => `<section class="card w-car">${carWidget(c, true)}</section>`).join('')}
         <section class="card w-lights">${lightsWidget()}</section>
         <section class="card w-stream">${cardHead('tv', esc(T('home.stream')), `<button class="link" data-act="nav" data-page="media">Alle ›</button>`)}
@@ -744,7 +746,7 @@
   // Overblik: dagens aftaler + indkøbslisten i ét kort
   function homePlanCard() {
     const cals = calEntities(), sid = shopEntity();
-    if (!cals.length && !sid && !todoOpen().length) return '';
+    if (!cals.length && !sid && !(todoHidden() && todoOpen().length)) return '';
     setTimeout(() => { loadEvents(); if (!App.shopAt) loadShop(); }, 0);
     const today = eventsOn(new Date());
     const open = (App.shop || []).filter(i => i.status !== 'completed');
@@ -753,7 +755,7 @@
       ${cals.length ? (today.length ? `<div class="agenda mini">${today.slice(0, 3).map(eventRow).join('')}</div>` : '<div class="ev empty">Intet i kalenderen i dag</div>') : ''}
       ${sid ? `<button class="shop-line" data-act="nav" data-page="shop">${ic('cart')}<b>${open.length}</b>&nbsp;${open.length === 1 ? 'vare' : 'varer'} på indkøbslisten</button>` : ''}
       ${nemligLine()}
-      ${todoLine()}
+      ${todoHidden() ? todoLine() : ''}
     </section>`;
   }
 

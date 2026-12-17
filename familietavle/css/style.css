@@ -1012,3 +1012,6 @@ body.saver-on[data-saver-style=season] #season { z-index: 81; }
 .todo-mini-i small { color: var(--muted); font-size: .75rem; }
 .todo-mini-i.late small { color: #ff8a8a; }
 .todo-mini-i.today small { color: #ffb547; }
+.home-stack { display: flex; flex-direction: column; gap: 1.2rem; min-width: 0; }
+.home-stack > .card { container-type: inline-size; overflow: hidden; }
+.home-stack > .w-todo { flex: 1; }
