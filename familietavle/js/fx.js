@@ -114,12 +114,15 @@ const FX = (() => {
     o.stop(t + dur + 0.05);
   }
 
-  function sound(name) {
-    if (!enabled) return;
+  function sound(name, force) {
+    if (!enabled && !force) return;
     try {
       const a = audio();
       if (a.state === 'suspended') a.resume();
       switch (name) {
+        case 'alarm':
+          [0, 0.18, 0.36].forEach(t => { tone(1318.5, t, 0.14, 'square', 0.09); tone(1760, t + 0.07, 0.1, 'square', 0.06); });
+          break;
         case 'ding':
           tone(1046.5, 0, 0.25, 'sine', 0.22);
           tone(1568, 0.09, 0.45, 'sine', 0.2);

@@ -64,6 +64,8 @@ const Store = (() => {
       done: {},
       history: [],
       todos: [], // de voksnes to-do-liste
+      meals: {}, // madplan: { 'YYYY-MM-DD': { n, e, lock } }
+      timers: [], // køkkentimere: { id, name, end }
 
       settings: {
         pin: '1234',
@@ -94,6 +96,10 @@ const Store = (() => {
         theme: 'auto',
         navNames: {},
         texts: {},
+        mealOwn: [],
+        mealLikes: {},
+        saverPhotoDir: '',
+        saverPhotoSec: 15,
         saverStyle: 'clock',
         homeLayout: null,
         sync: true,

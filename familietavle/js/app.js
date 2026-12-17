@@ -52,6 +52,9 @@
     cart: '<path d="M3 4h2.2l2.3 11h10.8l2-8H6.3"/><circle cx="9.5" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/>',
     search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
     qr: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM18 20h3M21 14v3"/>',
+    food: '<path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10"/><path d="M17 21V3c-2.2 1.2-3.5 3.6-3.5 7v3H17"/>',
+    timer: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 2M9.5 2.5h5M12 2.5V6"/>',
+    image: '<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.8"/><path d="m21 16-5-5-9 8.5"/>',
     list: '<path d="M10 6h10M10 12h10M10 18h10"/><path d="m3.5 6 1.5 1.5L7.5 5M3.5 12l1.5 1.5L7.5 11"/><circle cx="5.5" cy="18" r="1.4"/>',
     truck: '<path d="M2 6h11v10H2zM13 9h4.5l3.5 3.5V16h-8"/><circle cx="6.5" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>',
   };
@@ -73,6 +76,7 @@
     ['Indkøb', 'shop.title', 'Indkøbsliste'], ['Indkøb', 'shop.placeholder', 'Tilføj vare …'],
     ['To-do', 'todo.title', 'To-do for de voksne'], ['To-do', 'todo.all', 'Begge'], ['To-do', 'todo.to', 'Til'], ['To-do', 'todo.from', 'Fra'],
     ['To-do', 'todo.due', 'Frist'], ['To-do', 'todo.placeholder', 'Hvad skal huskes? Fx ring til tandlægen'], ['To-do', 'todo.empty', 'Ingen to-dos – nyd det 🎉'],
+    ['Madplan', 'meals.title', 'Ugens aftensmad'], ['Madplan', 'meals.home', 'Aftensmad'],
     ['Musik & TV', 'media.music', 'Spotify'], ['Musik & TV', 'media.stream', 'Streaming'], ['Musik & TV', 'media.remote', 'Fjernbetjening'],
     ['Hjemmet', 'house.scenes', 'Stemninger'], ['Hjemmet', 'house.lights', 'Lys'], ['Hjemmet', 'house.extras', 'Andre enheder'],
     ['Pauseskærm', 'saver.hint', 'Tryk for at vække'],
@@ -86,6 +90,7 @@
     { id: 'plan', label: 'Kalender', icon: 'cal' },
     { id: 'shop', label: 'Indkøb', icon: 'cart' },
     { id: 'todo', label: 'To-do', icon: 'list' },
+    { id: 'meals', label: 'Madplan', icon: 'food' },
     { id: 'media', label: 'Musik & TV', icon: 'tv' },
     { id: 'house', label: 'Hjemmet', icon: 'bulb' },
     { id: 'cars', label: 'Biler', icon: 'car' },
@@ -163,7 +168,7 @@
   const TYPE_IDS = ['shop-input', 'todo-input'];
   function softRender() {
     watchPlanData();
-    if (!['home', 'kids', 'plan', 'shop', 'todo', 'media', 'house', 'cars'].includes(App.page)) return;
+    if (!['home', 'kids', 'plan', 'shop', 'todo', 'meals', 'media', 'house', 'cars'].includes(App.page)) return;
     if (!App.pendingRender && App.used && sigOf(App.used) === App.sig) return; // intet relevant er ændret
     // vent med at tegne forfra mens man trykker, har en dialog åben eller skriver i indkøbslisten
     const typing = () => TYPE_IDS.includes(document.activeElement?.id) && document.activeElement.value;
@@ -210,7 +215,7 @@
   }
 
   const RENDER = {
-    home: pageHome, kids: pageKids, plan: pagePlan, shop: pageShop, todo: pageTodo, media: pageMedia, house: pageHouse, cars: pageCars, parent: pageParent,
+    home: pageHome, kids: pageKids, plan: pagePlan, shop: pageShop, todo: pageTodo, meals: pageMeals, media: pageMedia, house: pageHouse, cars: pageCars, parent: pageParent,
   };
 
   function render() {
@@ -318,6 +323,7 @@
     const now = new Date();
     $('#clock').textContent = clockText(now);
     if (Store.dkey(now) !== App.day) { App.day = Store.dkey(now); render(); } // ny dag = nye opgaver
+    updateTimers(+now);
     if ($('#saver').classList.contains('on')) { saverTick(now); if (!now.getSeconds()) renderSaver(); }
     tickProgress();
   }
@@ -372,6 +378,7 @@
       { id: 'music', name: T('media.music'), sp: 25, html: () => `<section class="card w-music">${musicWidget(true)}</section>` },
       { id: 'plan', name: T('home.today'), sp: 12, html: homePlanCard },
       { id: 'todo', name: T('todo.title'), sp: 12, html: homeTodoCard },
+      { id: 'meal', name: T('meals.home'), sp: 12, html: homeMealCard },
       { id: 'shop', name: T('shop.title'), sp: 12, html: () => (shopEntity() || nemligIds()) ? `<section class="card w-shop">${shopEntity() ? shopBlock(true) : cardHead('cart', esc(T('shop.title')))}${nemligLine()}</section>` : '' },
       ...cfg().cars.map(c => ({ id: 'car:' + c.id, name: c.name || 'Bil', sp: 12, html: () => `<section class="card w-car">${carWidget(c, true)}</section>` })),
       { id: 'lights', name: T('house.lights'), sp: 12, html: () => `<section class="card w-lights">${lightsWidget()}</section>` },
@@ -1316,6 +1323,169 @@
     </form>`);
   }
 
+  /* ================= MADPLAN ================= */
+  // forslag til ugens aftensmad (js/meals.js). Hver dag kan byttes, vælges eller låses.
+  function ensureWeek(mon) {
+    const keys = Meals.days(mon).map(Meals.dkey), m = S().meals || {};
+    if (keys.every(k => m[k])) return;
+    if (Meals.fillWeek(S(), mon)) setTimeout(() => Store.persist(), 0);
+  }
+  const mealOf = d => (S().meals || {})[Meals.dkey(d)] || null;
+  const dishInfo = m => (m ? Meals.find(cfg(), m.n) : null);
+  function mealMeta(m) {
+    const d = dishInfo(m);
+    if (!d || d.special) return '';
+    const tags = { fisk: 'Fisk', vegetar: 'Vegetar', hygge: 'Hygge', klassiker: 'Klassiker', own: 'Vores ret' };
+    const t = d.tags.map(x => tags[x]).filter(Boolean).slice(0, 2);
+    return [d.min ? `⏱ ${d.min} min` : '', ...t].filter(Boolean).join(' · ');
+  }
+  function people() {
+    const a = adults().length, k = S().kids.length;
+    return `Til ${a + k} personer (${a} voksne og ${k} ${k === 1 ? 'barn' : 'børn'})`;
+  }
+  const weekNo = d => { const t = new Date(d); t.setDate(t.getDate() + 3 - ((t.getDay() + 6) % 7)); const y = new Date(t.getFullYear(), 0, 4); return 1 + Math.round(((t - y) / 864e5 - 3 + ((y.getDay() + 6) % 7)) / 7); };
+
+  function pageMeals() {
+    const off = App.mealWeek || 0, mon = Meals.monday(new Date(), off);
+    ensureWeek(mon);
+    const today = Store.dkey(), wk = n => ({ '-1': 'Sidste uge', 0: 'Denne uge', 1: 'Næste uge' }[n] ?? `Uge ${weekNo(Meals.monday(new Date(), n))}`);
+    return `<section class="card meals-card">
+      <div class="meals-head">
+        <div><h3 class="sec-title">${ic('food')}${esc(T('meals.title'))}</h3><span class="muted">${people()}</span></div>
+        <span class="grow"></span>
+        <div class="seg sm"><button data-act="meal-week" data-d="-1" aria-label="Forrige uge">‹</button><button class="on" data-act="meal-week" data-d="0">${wk(off)}</button><button data-act="meal-week" data-d="1" aria-label="Næste uge">›</button></div>
+        <button class="btn ghost sm" data-act="meal-redo">${ic('shuffle')}Nye forslag</button>
+      </div>
+      <div class="meal-week">${Meals.days(mon).map(d => {
+        const k = Store.dkey(d), m = mealOf(d);
+        return `<div class="meal-day ${k === today ? 'today' : ''} ${k < today ? 'past' : ''} ${m?.lock ? 'locked' : ''}">
+          <div class="md-day"><b>${cap(d.toLocaleDateString('da-DK', { weekday: 'long' }))}</b><span>${d.getDate()}/${d.getMonth() + 1}</span></div>
+          <button class="md-dish" data-act="meal-pick" data-k="${k}">
+            <span class="md-emo">${m?.e || '🍽️'}</span>
+            <b>${esc(m?.n || 'Vælg en ret')}</b>
+            <small>${esc(mealMeta(m))}</small>
+          </button>
+          <div class="md-acts">
+            <button data-act="meal-shuffle" data-k="${k}" ${m?.lock ? 'disabled' : ''} aria-label="Nyt forslag">${ic('shuffle')}</button>
+            <button data-act="meal-pick" data-k="${k}" aria-label="Vælg selv">${ic('edit')}</button>
+            <button class="${m?.lock ? 'on' : ''}" data-act="meal-lock" data-k="${k}" aria-label="Lås">${ic(m?.lock ? 'lock' : 'unlock')}</button>
+          </div>
+        </div>`;
+      }).join('')}</div>
+      <p class="hint">🔀 nyt forslag · ✏️ vælg selv eller skriv jeres egen ret · 🔒 lås dagen, så "Nye forslag" ikke ændrer den. Retter med ⭐ foreslås oftere, 👎 aldrig.</p>
+    </section>`;
+  }
+
+  function homeMealCard() {
+    const now = new Date(), tom = new Date(); tom.setDate(tom.getDate() + 1);
+    ensureWeek(Meals.monday(now)); ensureWeek(Meals.monday(tom));
+    const m = mealOf(now), n = mealOf(tom);
+    return `<section class="card w-meal">${cardHead('food', esc(T('meals.home')), `<button class="link" data-act="nav" data-page="meals">Ugen ›</button>`)}
+      <button class="hm-today" data-act="meal-pick" data-k="${Store.dkey(now)}"><span class="md-emo">${m?.e || '🍽️'}</span><b>${esc(m?.n || 'Vælg en ret')}</b><small>${esc(mealMeta(m))}</small></button>
+      ${n ? `<div class="hm-next"><span>I morgen</span>${n.e} ${esc(n.n)}</div>` : ''}
+    </section>`;
+  }
+
+  function setMeal(k, dish) {
+    const meals = S().meals || (S().meals = {});
+    meals[k] = { n: dish.n, e: dish.e, at: Date.now(), lock: meals[k]?.lock || false };
+    Store.persist();
+  }
+  function mealUsed(k) {
+    const mon = Meals.monday(new Date(k + 'T12:00'));
+    return new Set(Meals.days(mon).map(Meals.dkey).filter(x => x !== k).map(x => S().meals?.[x]?.n).filter(Boolean));
+  }
+
+  function mealModal(k) {
+    App.mealPick = { k, f: App.mealPick?.f || '', q: '' };
+    const d = new Date(k + 'T12:00');
+    const m = modal(`<div class="meal-modal">
+      <h2>${cap(d.toLocaleDateString('da-DK', { weekday: 'long', day: 'numeric', month: 'long' }))}</h2>
+      <div class="row"><input id="meal-q" placeholder="Søg i retterne …" autocomplete="off">
+        <button class="btn primary" data-act="meal-surprise">${ic('shuffle')}Overrask mig</button></div>
+      <div class="chips meal-filters" id="meal-filters"></div>
+      <div class="meal-list" id="meal-list"></div>
+      <div class="meal-special">${Meals.SPECIAL.map(x => `<button class="chip-btn" data-act="meal-set" data-n="${esc(x.n)}">${x.e} ${esc(x.n)}</button>`).join('')}</div>
+      <div class="meal-own"><input id="meal-own" placeholder="Skriv jeres egen ret, fx Mormors kødsovs" autocomplete="off">
+        <label class="toggle-row"><label class="toggle"><input type="checkbox" id="meal-own-save" checked><i></i></label>Gem i vores retter</label>
+        <button class="btn primary" data-act="meal-own">${ic('check')}Brug</button></div>
+      <div class="form-actions"><span class="grow"></span><button class="btn ghost" data-act="close-modal">Luk</button></div>
+    </div>`, 'wide');
+    mealListRender();
+    $('#meal-q', m).addEventListener('input', e => { App.mealPick.q = e.target.value; mealListRender(); });
+  }
+  function mealListRender() {
+    const P = App.mealPick, c = cfg(), cur = S().meals?.[P.k]?.n;
+    $('#meal-filters').innerHTML = Meals.FILTERS.map(([v, l]) => `<button class="chip-btn ${P.f === v ? 'on' : ''}" data-act="meal-filter" data-v="${v}">${l}</button>`).join('');
+    const q = P.q.trim().toLowerCase();
+    let list = Meals.pool(c).filter(d => !q || d.n.toLowerCase().includes(q));
+    if (P.f === 'fav') list = list.filter(d => Meals.likeOf(c, d.n) > 0);
+    else if (P.f) list = list.filter(d => d.tags.includes(P.f));
+    list.sort((a, b) => (Meals.likeOf(c, a.n) < 0) - (Meals.likeOf(c, b.n) < 0) || Meals.likeOf(c, b.n) - Meals.likeOf(c, a.n));
+    $('#meal-list').innerHTML = list.map(d => {
+      const like = Meals.likeOf(c, d.n);
+      return `<div class="meal-opt ${like < 0 ? 'never' : ''} ${d.n === cur ? 'cur' : ''}">
+        <button class="mo-main" data-act="meal-set" data-n="${esc(d.n)}"><span>${d.e}</span><b>${esc(d.n)}</b><small>${d.min ? d.min + ' min' : ''}</small></button>
+        <button class="mo-like ${like > 0 ? 'on' : ''}" data-act="meal-like" data-n="${esc(d.n)}" data-v="1" aria-label="Favorit">⭐</button>
+        <button class="mo-like ${like < 0 ? 'on' : ''}" data-act="meal-like" data-n="${esc(d.n)}" data-v="-1" aria-label="Aldrig igen">👎</button>
+        ${d.tags.includes('own') ? `<button class="mo-like" data-act="meal-own-del" data-n="${esc(d.n)}" aria-label="Slet">${ic('trash')}</button>` : ''}
+      </div>`;
+    }).join('') || '<div class="empty">Ingen retter matcher</div>';
+  }
+
+  /* ================= KØKKENTIMER ================= */
+  const TIMER_LABELS = [['🥚', 'Æg'], ['🍝', 'Pasta'], ['🍚', 'Ris'], ['🥔', 'Kartofler'], ['🔥', 'Ovn'], ['🍪', 'Kager'],
+    ['🚗', 'Vi kører'], ['📱', 'Skærmtid'], ['📚', 'Lektier'], ['🦷', 'Tænder']];
+  const fmtLeft = ms => { const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`; };
+  function timerModal() {
+    App.timerLabel = App.timerLabel || '';
+    const lab = TIMER_LABELS.map(([e, n]) => `<button class="chip-btn ${App.timerLabel === e + ' ' + n ? 'on' : ''}" data-act="timer-label" data-v="${e} ${n}">${e} ${n}</button>`).join('');
+    modal(`<div class="timer-modal">
+      <h2>${ic('timer')} Ny timer</h2>
+      <p class="muted">Vælg evt. hvad den er til – og tryk så på minutterne for at starte.</p>
+      <div class="chips" id="timer-labels">${lab}</div>
+      <div class="timer-grid">${[1, 2, 3, 4, 5, 8, 10, 12, 15, 20, 25, 30, 40, 45, 60, 90].map(n => `<button class="tbtn" data-act="timer-start" data-m="${n}"><b>${n}</b><small>min</small></button>`).join('')}</div>
+      <div class="row"><input id="timer-min" type="number" inputmode="numeric" min="1" max="600" placeholder="Andet antal minutter">
+        <button class="btn primary" data-act="timer-start">${ic('play')}Start</button></div>
+      <div class="form-actions"><span class="grow"></span><button class="btn ghost" data-act="close-modal">Luk</button></div>
+    </div>`, 'small');
+  }
+  function timerInfo(t) {
+    modal(`<div class="timer-modal"><h2>${esc(t.name || 'Timer')}</h2>
+      <div class="t-big" data-tleft="${t.id}">${fmtLeft(t.end - Date.now())}</div>
+      <div class="row center"><button class="btn ghost" data-act="timer-add" data-id="${t.id}" data-m="1">+1 min</button>
+        <button class="btn ghost" data-act="timer-add" data-id="${t.id}" data-m="5">+5 min</button>
+        <button class="btn ghost danger" data-act="timer-stop" data-id="${t.id}">Stop timeren</button></div>
+      <div class="form-actions"><span class="grow"></span><button class="btn ghost" data-act="close-modal">Luk</button></div></div>`, 'small');
+  }
+  let ringT = 0;
+  function updateTimers(now = Date.now()) {
+    const all = S().timers || [], ts = all.filter(t => t.end > now - 15 * 60e3); // glemte timere ryddes efter et kvarter
+    if (ts.length !== all.length) { S().timers = ts; Store.persist(); }
+    const box = $('#tb-timers');
+    if (box) box.innerHTML = ts.filter(t => t.end > now).sort((a, b) => a.end - b.end).map(t =>
+      `<button class="tpill ${t.end - now < 60e3 ? 'soon' : ''}" data-act="timer-open" data-id="${t.id}">${esc(t.name || '⏱')}<b>${fmtLeft(t.end - now)}</b></button>`).join('');
+    $$('[data-tleft]').forEach(el => { const t = ts.find(x => x.id === el.dataset.tleft); el.textContent = t ? fmtLeft(t.end - now) : '0:00'; });
+    const sv = $('#sv-timers');
+    if (sv) sv.innerHTML = ts.filter(t => t.end > now).map(t => `<span>${esc(t.name || '⏱')} <b>${fmtLeft(t.end - now)}</b></span>`).join('');
+    const done = ts.filter(t => t.end <= now);
+    let ring = $('#ring');
+    if (!done.length) { if (ring) { ring.remove(); clearInterval(ringT); ringT = 0; } return; }
+    if (!ring) {
+      ring = document.createElement('div'); ring.id = 'ring'; document.body.appendChild(ring);
+      if ($('#saver').classList.contains('on')) closeSaver();
+      FX.sound('fanfare', true);
+      clearInterval(ringT); ringT = setInterval(() => FX.sound('alarm', true), 2200);
+    }
+    const key = done.map(t => t.id).join();
+    if (ring.dataset.k !== key) {
+      ring.dataset.k = key;
+      ring.innerHTML = `<div class="ring-box"><div class="ring-emo">⏰</div>${done.map(t => `<div class="ring-name">${esc(t.name || 'Timeren')} er færdig!</div>`).join('')}
+        <button class="btn primary big" data-act="timer-done">${ic('check')}Stop alarmen</button></div>`;
+    }
+  }
+
+
   /* ================= OPGAVER (børnenes side) ================= */
   function pageKids() {
     const kids = S().kids;
@@ -2120,6 +2290,7 @@
     ['agenda', 'Dagens overblik', 'Ur, dagens aftaler og de voksnes to-dos'],
     ['season', 'Årstid', 'Ur oven på temaets farver og animation'],
     ['dim', 'Nat (dæmpet)', 'Kun et lille, svagt ur – skåner skærmen'],
+    ['photos', 'Billeder', 'Jeres egne billeder fra Home Assistant'],
   ];
   function saverSection(c) {
     const cur = c.saverStyle || 'clock';
@@ -2128,6 +2299,19 @@
       <p class="muted">Vælges for hver skærm for sig. Hvornår den starter, sættes under <b>Skærm & backup</b>.</p>
       <div class="theme-grid">${SAVERS.map(([id, name, sub]) => `<button class="saver-card ${cur === id ? 'on' : ''}" data-act="saver-style" data-id="${id}">
         <span class="sc-prev sc-${id}"></span><b>${name}</b><small>${sub}</small></button>`).join('')}</div>
+      ${cur === 'photos' ? `<div class="photo-help">
+        <b>${ic('image')}Sådan vælger I billederne</b>
+        <ol><li>Åbn Home Assistant (appen eller i browseren) og gå til <b>Medier</b> i menuen.</li>
+          <li>Vælg <b>My media</b> og tryk <b>Upload medie</b>. På iPad og iPhone kan I vælge direkte fra Fotos.</li>
+          <li>Tavlen viser alle billeder dér – eller kun dem i én mappe, hvis I skriver mappens navn herunder.</li>
+          <li>Vil I fjerne et billede, så slet det samme sted i Home Assistant.</li></ol>
+        <div class="form-grid">
+          <label class="field"><span>Mappe i My media (tom = alle billeder)</span><input data-bind="settings.saverPhotoDir" value="${esc(c.saverPhotoDir || '')}" placeholder="fx Pauseskaerm" autocomplete="off"></label>
+          <label class="field"><span>Skift billede hvert</span><select data-bind="settings.saverPhotoSec" data-num>${[[8, '8 sekunder'], [15, '15 sekunder'], [30, '30 sekunder'], [60, '1 minut'], [120, '2 minutter']].map(([n, l]) =>
+            `<option value="${n}" ${+(c.saverPhotoSec || 15) === n ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        </div>
+        <div class="row"><button class="btn ghost" data-act="photo-count">${ic('refresh')}Tjek billederne</button><span class="muted" id="photo-count"></span></div>
+      </div>` : ''}
       <div class="row"><button class="btn ghost" data-act="saver-test">${ic('expand')}Vis pauseskærmen nu</button></div>
     </div>`;
   }
@@ -2417,7 +2601,7 @@
   }
 
   /* ================= pauseskærm ================= */
-  let idleT, driftT;
+  let idleT, driftT, photoT = 0;
   function resetIdle() {
     clearTimeout(idleT);
     const m = +cfg().saverMin;
@@ -2434,6 +2618,7 @@
     renderSaver();
     clearInterval(driftT);
     driftT = setInterval(() => {
+      if ((cfg().saverStyle || 'clock') === 'photos') return;
       $('#sv-inner').style.transform = `translate(${(Math.random() - 0.5) * 12}vw, ${(Math.random() - 0.5) * 10}vh)`;
     }, 60e3);
   }
@@ -2474,6 +2659,7 @@
   function renderSaver() {
     const now = new Date(), st = cfg().saverStyle || 'clock', sv = $('#saver');
     sv.dataset.style = st; document.body.dataset.saverStyle = st;
+    if (st === 'photos') return renderPhotoSaver(now);
     const clock = `<div class="sv-clock" id="sv-clock">${clockText(now)}</div><div class="sv-date">${esc(dateText(now))}</div>`;
     const hint = `<div class="sv-hint">${esc(T('saver.hint'))}</div>`;
     $('#sv-inner').innerHTML = {
@@ -2483,8 +2669,70 @@
       season: () => `<div class="sv-deco">${Theme.current.deco}</div>` + clock + svWeather(4) + hint,
       dim: () => `<div class="sv-clock" id="sv-clock">${clockText(now)}</div>`,
     }[st]?.() || clock;
+    if (st !== 'dim') $('#sv-inner').insertAdjacentHTML('beforeend', '<div class="sv-timers" id="sv-timers"></div>');
     saverTick(now);
   }
+  /* ---------- billeder som pauseskærm (fra Home Assistant: Medier → My media) ---------- */
+  const DEMO_PHOTOS = ['#ff6fae,#7a4dff', '#30e3a0,#0aa8ff', '#ffb547,#ff4d5e'].map(c => {
+    const [a, b] = c.split(',');
+    return 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000"><defs><linearGradient id="g" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="1600" height="1000" fill="url(#g)"/><circle cx="1200" cy="300" r="180" fill="#fff" opacity=".25"/></svg>`);
+  });
+  async function photoList(force) {
+    if (!force && App.photos && Date.now() - App.photosAt < 10 * 60e3) return App.photos;
+    const ha = App.ha;
+    if (ha.isDemo || !ha.send) { App.photos = DEMO_PHOTOS.map(u => ({ url: u })); App.photosAt = Date.now(); return App.photos; }
+    const dir = String(cfg().saverPhotoDir || '').trim().replace(/^\/+|\/+$/g, '');
+    const out = [];
+    const walk = async (id, depth) => {
+      const r = await ha.send({ type: 'media_source/browse_media', media_content_id: id });
+      for (const c of r?.children || []) {
+        if (c.media_class === 'image' || /^image\//.test(c.media_content_type || '')) out.push({ id: c.media_content_id });
+        else if (c.can_expand && depth < 1) await walk(c.media_content_id, depth + 1);
+      }
+    };
+    try { await walk('media-source://media_source/local/' + (dir ? dir.split('/').map(encodeURIComponent).join('/') : '.'), 0); }
+    catch (e) { console.warn('Kunne ikke hente billeder', e); }
+    for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
+    App.photos = out; App.photosAt = Date.now(); App.photoI = -1;
+    return out;
+  }
+  async function photoUrl(p) {
+    if (p.url) return p.url;
+    const r = await App.ha.send({ type: 'media_source/resolve_media', media_content_id: p.id, expires: 3600 });
+    return App.ha.picture(r.url);
+  }
+  async function nextPhoto() {
+    const list = await photoList();
+    const box = $('#sv-photos');
+    if (!box) return;
+    if (!list.length) {
+      box.innerHTML = `<div class="sv-ph-empty">${ic('image')}<b>Ingen billeder endnu</b><span>Læg billeder i Home Assistant under <b>Medier → My media</b>${cfg().saverPhotoDir ? ` i mappen <b>${esc(cfg().saverPhotoDir)}</b>` : ''}.</span></div>`;
+      return;
+    }
+    App.photoI = ((App.photoI ?? -1) + 1) % list.length;
+    try {
+      const url = await photoUrl(list[App.photoI]);
+      const imgs = $$('img', box), front = imgs.find(i => i.classList.contains('on')), back = imgs.find(i => i !== front) || imgs[0];
+      back.onload = () => {
+        back.style.animation = 'none'; void back.offsetWidth; back.style.animation = '';
+        back.classList.add('on'); front?.classList.remove('on');
+      };
+      back.src = url;
+    } catch (e) { console.warn('Billede kunne ikke vises', e); }
+  }
+  function renderPhotoSaver(now) {
+    if (!$('#sv-photos') || !photoT) {
+      $('#sv-inner').innerHTML = `<div class="sv-photos" id="sv-photos"><img alt=""><img alt=""></div>
+        <div class="sv-ph-info"><div class="sv-clock" id="sv-clock">${clockText(now)}</div><div class="sv-date" id="sv-date"></div><div class="sv-timers" id="sv-timers"></div></div>`;
+      $('#sv-inner').style.transform = 'none';
+      clearInterval(photoT);
+      nextPhoto();
+      photoT = setInterval(nextPhoto, Math.max(5, +cfg().saverPhotoSec || 15) * 1000);
+    }
+    $('#sv-date').textContent = dateText(now);
+    saverTick(now);
+  }
+
   function saverTick(now) {
     const c = $('#sv-clock'); if (c) c.textContent = clockText(now);
     const h = $('#sv-h');
@@ -2495,12 +2743,13 @@
       $('#sv-s').setAttribute('transform', `rotate(${s * 6} 50 50)`);
     }
   }
-  $('#saver').addEventListener('click', () => {
+  function closeSaver() {
     $('#saver').classList.remove('on');
     document.body.classList.remove('saver-on');
-    clearInterval(driftT);
+    clearInterval(driftT); clearInterval(photoT); photoT = 0;
     resetIdle();
-  });
+  }
+  $('#saver').addEventListener('click', closeSaver);
 
   /* ---------- Overblik: hold fingeren på et kort for at flytte det ---------- */
   (() => {
@@ -2649,6 +2898,78 @@
       saveHomeLayout(L); FX.sound('tap'); render();
     },
     'hw-hide': el => { const L = homeLayout(), w = L[+el.dataset.i]; w.hide = !w.hide; saveHomeLayout(L); FX.sound('tap'); render(); },
+    'photo-count': async () => {
+      $('#photo-count').textContent = 'Henter …';
+      const n = (await photoList(true)).length;
+      $('#photo-count').textContent = App.ha.isDemo ? `Demo: ${n} eksempelbilleder` : n ? `✓ ${n} billede${n === 1 ? '' : 'r'} fundet` : 'Ingen billeder fundet endnu';
+    },
+    'meal-week': el => { const d = +el.dataset.d; App.mealWeek = d ? (App.mealWeek || 0) + d : 0; FX.sound('tap'); render(); },
+    'meal-redo': async () => {
+      if (!await confirmDialog('Nye forslag til hele ugen?', 'Låste dage 🔒 bliver ikke ændret.', 'Lav nye forslag')) return;
+      Meals.fillWeek(S(), Meals.monday(new Date(), App.mealWeek || 0), true); Store.persist(); FX.sound('ding'); render();
+    },
+    'meal-shuffle': el => {
+      const k = el.dataset.k, cur = S().meals?.[k]?.n, used = mealUsed(k); if (cur) used.add(cur);
+      const dish = Meals.suggest(cfg(), new Date(k + 'T12:00'), used);
+      if (dish) { setMeal(k, dish); FX.sound('tap'); render(); }
+    },
+    'meal-lock': el => {
+      const m = S().meals?.[el.dataset.k]; if (!m) return;
+      m.lock = !m.lock; Store.persist(); FX.sound('tap'); render();
+    },
+    'meal-pick': el => mealModal(el.dataset.k),
+    'meal-filter': el => { App.mealPick.f = el.dataset.v; mealListRender(); },
+    'meal-set': el => {
+      const dish = Meals.find(cfg(), el.dataset.n); if (!dish) return;
+      setMeal(App.mealPick.k, dish); closeModal(el.closest('.modal-back')); FX.sound('ding'); render();
+    },
+    'meal-surprise': el => {
+      const k = App.mealPick.k, f = App.mealPick.f;
+      const dish = Meals.suggest(cfg(), new Date(k + 'T12:00'), mealUsed(k), f && f !== 'fav' && f !== 'own' ? f : null);
+      if (dish) { setMeal(k, dish); closeModal(el.closest('.modal-back')); FX.sound('ding'); render(); }
+    },
+    'meal-like': el => {
+      const likes = { ...(cfg().mealLikes || {}) }, n = el.dataset.n, v = +el.dataset.v;
+      if (likes[n] === v) delete likes[n]; else likes[n] = v;
+      Store.setPath('settings.mealLikes', likes); FX.sound('tap'); mealListRender();
+    },
+    'meal-own': el => {
+      const n = cap(String($('#meal-own')?.value || '').trim());
+      if (!n) return toast('Skriv navnet på retten', 'bad');
+      if ($('#meal-own-save')?.checked && !(cfg().mealOwn || []).some(o => o.n === n)) Store.setPath('settings.mealOwn', [...(cfg().mealOwn || []), { n, e: '🍽️' }]);
+      setMeal(App.mealPick.k, { n, e: Meals.find(cfg(), n)?.e || '🍽️' }); closeModal(el.closest('.modal-back')); FX.sound('ding'); render();
+    },
+    'meal-own-del': async el => {
+      if (!await confirmDialog('Slet fra jeres retter?', el.dataset.n, 'Slet')) return;
+      Store.setPath('settings.mealOwn', (cfg().mealOwn || []).filter(o => o.n !== el.dataset.n)); mealListRender();
+    },
+    'timer-new': () => timerModal(),
+    'timer-label': el => {
+      App.timerLabel = App.timerLabel === el.dataset.v ? '' : el.dataset.v;
+      $$('#timer-labels .chip-btn').forEach(b => b.classList.toggle('on', b.dataset.v === App.timerLabel)); FX.sound('tap');
+    },
+    'timer-start': el => {
+      const min = +(el.dataset.m || $('#timer-min')?.value || 0);
+      if (!(min > 0)) return toast('Skriv hvor mange minutter', 'bad');
+      const t = { id: Store.uid(), name: App.timerLabel || '', end: Date.now() + min * 60e3, dur: min };
+      S().timers = [...(S().timers || []), t]; Store.persist();
+      App.timerLabel = '';
+      closeModal(el.closest('.modal-back')); FX.sound('ding'); updateTimers();
+      toast(`⏱ ${t.name || 'Timer'}: ${min} min`);
+    },
+    'timer-open': el => { const t = (S().timers || []).find(x => x.id === el.dataset.id); if (t) timerInfo(t); },
+    'timer-add': el => {
+      const t = (S().timers || []).find(x => x.id === el.dataset.id); if (!t) return;
+      t.end += +el.dataset.m * 60e3; Store.persist(); updateTimers(); FX.sound('tap');
+    },
+    'timer-stop': el => {
+      S().timers = (S().timers || []).filter(x => x.id !== el.dataset.id); Store.persist();
+      closeModal(el.closest('.modal-back')); updateTimers(); FX.sound('undo');
+    },
+    'timer-done': () => {
+      const now = Date.now();
+      S().timers = (S().timers || []).filter(t => t.end > now); Store.persist(); updateTimers(); FX.sound('tap');
+    },
     'saver-style': el => {
       Store.setPath('settings.saverStyle', el.dataset.id);
       FX.sound('tap'); render();
