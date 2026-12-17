@@ -93,6 +93,9 @@ const Store = (() => {
         adults: 'Mor, Far',
         theme: 'auto',
         navNames: {},
+        texts: {},
+        saverStyle: 'clock',
+        homeLayout: null,
         sync: true,
         quickItems:'Mælk, Rugbrød, Franskbrød, Æg, Smør, Ost, Pålæg, Frugt, Grønt, Kaffe, Yoghurt, Toiletpapir',
         streaming: STREAMING.map(x => ({ ...x })),
@@ -114,7 +117,7 @@ const Store = (() => {
   }
 
   // Indstillinger der kun gælder denne skærm. Alt andet deles med de andre skærme via Home Assistant (js/sync.js).
-  const LOCAL = ['ha', 'lite', 'sound', 'saverMin', 'setupDone', 'sync'];
+  const LOCAL = ['ha', 'lite', 'sound', 'saverMin', 'saverStyle', 'homeLayout', 'setupDone', 'sync'];
   let onSave = null;
 
   let state = load();

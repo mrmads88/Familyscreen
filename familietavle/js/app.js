@@ -64,6 +64,22 @@
   const DAYS = ['Man', 'Tir', 'Ons', 'Tor', 'Fre', 'Lør', 'Søn'];
   const PRAISE = ['Godt gået!', 'Sådan!', 'Wow, flot!', 'Du er sej!', 'Mega godt!', 'Yes!', 'Stjernestærkt!', 'Fedt!', 'Superflot!', 'Helt vildt!'];
 
+  // faste tekster på tavlen – kan rettes under Forældre → Udseende
+  const TEXTS = [
+    ['Hilsen', 'greet.morning', 'Godmorgen'], ['Hilsen', 'greet.forenoon', 'God formiddag'], ['Hilsen', 'greet.afternoon', 'God eftermiddag'],
+    ['Hilsen', 'greet.evening', 'God aften'], ['Hilsen', 'greet.night', 'Godnat'],
+    ['Overblik', 'home.kids', 'Dagens opgaver'], ['Overblik', 'home.today', 'I dag'], ['Overblik', 'home.stream', 'Streaming'],
+    ['Kalender', 'plan.title', 'Kalender'],
+    ['Indkøb', 'shop.title', 'Indkøbsliste'], ['Indkøb', 'shop.placeholder', 'Tilføj vare …'],
+    ['To-do', 'todo.title', 'To-do for de voksne'], ['To-do', 'todo.all', 'Begge'], ['To-do', 'todo.to', 'Til'], ['To-do', 'todo.from', 'Fra'],
+    ['To-do', 'todo.due', 'Frist'], ['To-do', 'todo.placeholder', 'Hvad skal huskes? Fx ring til tandlægen'], ['To-do', 'todo.empty', 'Ingen to-dos – nyd det 🎉'],
+    ['Musik & TV', 'media.music', 'Spotify'], ['Musik & TV', 'media.stream', 'Streaming'], ['Musik & TV', 'media.remote', 'Fjernbetjening'],
+    ['Hjemmet', 'house.scenes', 'Stemninger'], ['Hjemmet', 'house.lights', 'Lys'], ['Hjemmet', 'house.extras', 'Andre enheder'],
+    ['Pauseskærm', 'saver.hint', 'Tryk for at vække'],
+  ];
+  const TEXT_DEF = Object.fromEntries(TEXTS.map(([, k, d]) => [k, d]));
+  const T = k => (cfg().texts || {})[k] || TEXT_DEF[k] || k;
+
   const PAGES = [
     { id: 'home', label: 'Overblik', icon: 'home' },
     { id: 'kids', label: 'Opgaver', icon: 'star' },
@@ -182,6 +198,7 @@
       return;
     }
     if (App.page === 'parent' && page !== 'parent') App.parentUntil = 0;
+    if (page !== 'home') App.homeEdit = false;
     App.page = page;
     FX.sound('tap');
     render();
@@ -239,12 +256,12 @@
   /* ================= topbar, ur & vejr ================= */
   function greeting(d) {
     const h = d.getHours();
-    if (h < 5) return 'Godnat';
-    if (h < 10) return 'Godmorgen';
-    if (h < 12) return 'God formiddag';
-    if (h < 18) return 'God eftermiddag';
-    if (h < 23) return 'God aften';
-    return 'Godnat';
+    if (h < 5) return T('greet.night');
+    if (h < 10) return T('greet.morning');
+    if (h < 12) return T('greet.forenoon');
+    if (h < 18) return T('greet.afternoon');
+    if (h < 23) return T('greet.evening');
+    return T('greet.night');
   }
   const clockText = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
   const dateText = d => cap(d.toLocaleDateString('da-DK', { weekday: 'long', day: 'numeric', month: 'long' }));
@@ -301,7 +318,7 @@
     const now = new Date();
     $('#clock').textContent = clockText(now);
     if (Store.dkey(now) !== App.day) { App.day = Store.dkey(now); render(); } // ny dag = nye opgaver
-    if ($('#saver').classList.contains('on')) { $('#sv-clock').textContent = clockText(now); }
+    if ($('#saver').classList.contains('on')) { saverTick(now); if (!now.getSeconds()) renderSaver(); }
     tickProgress();
   }
 
@@ -343,11 +360,53 @@
   }
 
   /* ================= OVERBLIK ================= */
+  /* ---------- Overblik kan tilpasses: rækkefølge, bredde og hvilke kort der vises ---------- */
+  // bredder i 60-dele, så både 5 kort på én række (1/5) og 7/12 + 5/12 går op
+  const HW_SIZES = [[12, '1/5'], [15, '1/4'], [20, '1/3'], [24, '2/5'], [25, '5/12'], [30, '1/2'], [35, '7/12'], [36, '3/5'], [40, '2/3'], [45, '3/4'], [60, 'Fuld']];
+  function homeWidgets() {
+    const kids = S().kids;
+    const w = [
+      { id: 'kids', name: T('home.kids'), sp: 35, html: () => `<section class="card w-kids">
+        ${cardHead('star', esc(T('home.kids')), `<button class="link" data-act="nav" data-page="kids">Åbn ›</button>`)}
+        <div class="kid-row">${kids.map(kidCard).join('') || `<div class="empty">Tilføj børn under Forældre 🔒</div>`}</div></section>` },
+      { id: 'music', name: T('media.music'), sp: 25, html: () => `<section class="card w-music">${musicWidget(true)}</section>` },
+      { id: 'plan', name: T('home.today'), sp: 12, html: homePlanCard },
+      ...cfg().cars.map(c => ({ id: 'car:' + c.id, name: c.name || 'Bil', sp: 12, html: () => `<section class="card w-car">${carWidget(c, true)}</section>` })),
+      { id: 'lights', name: T('house.lights'), sp: 12, html: () => `<section class="card w-lights">${lightsWidget()}</section>` },
+      { id: 'stream', name: T('home.stream'), sp: 12, html: () => `<section class="card w-stream">${cardHead('tv', esc(T('home.stream')), `<button class="link" data-act="nav" data-page="media">Alle ›</button>`)}
+          <div class="stream-grid mini">${streams().slice(0, 6).map(streamTile).join('')}</div></section>` },
+      { id: 'todo', name: T('todo.title'), sp: 20, hide: true, html: homeTodoCard },
+      { id: 'shop', name: T('shop.title'), sp: 20, hide: true, html: () => shopEntity() ? `<section class="card w-shop">${shopBlock(true)}</section>` : '' },
+    ];
+    return w;
+  }
+  // gemt rækkefølge først, nye kort bagefter
+  function homeLayout() {
+    const all = homeWidgets(), saved = cfg().homeLayout || [];
+    const out = [];
+    saved.forEach(x => { const w = all.find(a => a.id === x.id); if (w) out.push({ ...w, sp: x.sp || w.sp, hide: !!x.hide }); });
+    all.forEach(w => { if (!out.some(o => o.id === w.id)) out.push({ ...w }); });
+    return out;
+  }
+  const saveHomeLayout = L => Store.setPath('settings.homeLayout', L.map(w => ({ id: w.id, sp: w.sp, hide: !!w.hide })));
+  function homeTodoCard() {
+    const open = todoOpen().sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || a.at - b.at);
+    return `<section class="card w-todo">${cardHead('list', esc(T('todo.title')), `<button class="link" data-act="nav" data-page="todo">Åbn ›</button>`)}
+      <div class="todo-mini">${open.slice(0, 5).map(t => {
+        const due = dueInfo(t.due);
+        return `<div class="todo-mini-i ${due ? due.cls : ''}" style="--ec:${t.to ? adultColor(t.to) : 'var(--accent)'}">
+          <button class="todo-check" data-act="todo-toggle" data-id="${t.id}" aria-label="Klaret"><i></i></button>
+          <span><b>${esc(t.title)}</b><small>${esc(t.to || T('todo.all'))}${due ? ' · ' + due.label : ''}</small></span></div>`;
+      }).join('') || `<div class="empty">${esc(T('todo.empty'))}</div>`}
+      ${open.length > 5 ? `<button class="link" data-act="nav" data-page="todo">+ ${open.length - 5} mere</button>` : ''}</div></section>`;
+  }
+
   function pageHome() {
+    if (App.homeEdit || cfg().homeLayout) return pageHomeCustom();
     const kids = S().kids;
     return `<div class="home-grid">
       <section class="card w-kids">
-        ${cardHead('star', 'Dagens opgaver', `<button class="link" data-act="nav" data-page="kids">Åbn ›</button>`)}
+        ${cardHead('star', esc(T('home.kids')), `<button class="link" data-act="nav" data-page="kids">Åbn ›</button>`)}
         <div class="kid-row">${kids.map(kidCard).join('') || `<div class="empty">Tilføj børn under Forældre 🔒</div>`}</div>
       </section>
       <section class="card w-music">${musicWidget(true)}</section>
@@ -355,10 +414,33 @@
         ${homePlanCard()}
         ${cfg().cars.map(c => `<section class="card w-car">${carWidget(c, true)}</section>`).join('')}
         <section class="card w-lights">${lightsWidget()}</section>
-        <section class="card w-stream">${cardHead('tv', 'Streaming', `<button class="link" data-act="nav" data-page="media">Alle ›</button>`)}
+        <section class="card w-stream">${cardHead('tv', esc(T('home.stream')), `<button class="link" data-act="nav" data-page="media">Alle ›</button>`)}
           <div class="stream-grid mini">${streams().slice(0, 6).map(streamTile).join('')}</div></section>
       </div>
     </div>`;
+  }
+
+  function pageHomeCustom() {
+    const L = homeLayout(), edit = !!App.homeEdit;
+    const label = sp => (HW_SIZES.find(([v]) => v === sp) || [, sp + '/60'])[1];
+    const item = (w, i) => {
+      if (w.hide && !edit) return '';
+      const inner = w.html() || `<section class="card hw-empty">${esc(w.name)}<small>Intet at vise lige nu</small></section>`;
+      const tools = edit ? `<div class="hw-tools">
+        <b class="hw-name">${esc(w.name)}</b>
+        <div class="hw-row">
+          <button data-act="hw-move" data-i="${i}" data-d="-1" ${i ? '' : 'disabled'} aria-label="Flyt frem">${ic('back')}</button>
+          <button data-act="hw-size" data-i="${i}" data-d="-1" aria-label="Smallere">−</button>
+          <span class="hw-sz">${label(w.sp)}</span>
+          <button data-act="hw-size" data-i="${i}" data-d="1" aria-label="Bredere">+</button>
+          <button data-act="hw-move" data-i="${i}" data-d="1" ${i < L.length - 1 ? '' : 'disabled'} aria-label="Flyt tilbage" class="flip">${ic('back')}</button>
+        </div>
+        <button class="hw-hide" data-act="hw-hide" data-i="${i}">${w.hide ? 'Vis kortet' : 'Skjul'}</button></div>` : '';
+      return `<div class="hw ${edit ? 'edit' : ''} ${w.hide ? 'hidden' : ''}" style="--sp:${w.sp};--spn:${w.sp >= 30 ? 60 : 30}">${inner}${tools}</div>`;
+    };
+    return `${edit ? `<div class="hw-bar card">${ic('edit')}<span><b>Tilpas Overblik</b><small>Flyt kortene med pilene, gør dem bredere eller smallere med − og +, eller skjul dem. Gælder kun denne skærm.</small></span>
+        <button class="btn ghost sm" data-act="hw-reset">Nulstil</button><button class="btn primary sm" data-act="hw-done">${ic('check')}Færdig</button></div>` : ''}
+      <div class="home-grid custom">${L.map(item).join('')}</div>`;
   }
 
   function kidCard(kid) {
@@ -617,7 +699,7 @@
         </div>
       </div>` : '';
     return `<section class="card cal-card">
-        ${cardHead('cal', 'Kalender', cals.length ? `<button class="btn primary sm" data-act="new-event">${ic('plus')}Ny aftale</button>` : '')}
+        ${cardHead('cal', esc(T('plan.title')), cals.length ? `<button class="btn primary sm" data-act="new-event">${ic('plus')}Ny aftale</button>` : '')}
         ${bar}
         ${calBody}
       </section>`;
@@ -635,7 +717,7 @@
 
   function shopBlock(compact) {
     const id = shopEntity();
-    const head = cardHead('cart', 'Indkøbsliste', compact ? `<button class="link" data-act="nav" data-page="shop">Åbn ›</button>` : '');
+    const head = cardHead('cart', esc(T('shop.title')), compact ? `<button class="link" data-act="nav" data-page="shop">Åbn ›</button>` : '');
     if (!id) return head + notLinked('Ingen indkøbsliste fundet i Home Assistant.');
     const items = App.shop || [];
     const open = items.filter(i => i.status !== 'completed'), done = items.filter(i => i.status === 'completed');
@@ -646,7 +728,7 @@
     const have = new Set(open.map(i => i.summary.toLowerCase()));
     const quick = String(cfg().quickItems || '').split(',').map(q => q.trim()).filter(q => q && !have.has(q.toLowerCase()));
     return `${head}
-      <div class="shop-add"><input id="shop-input" placeholder="${nemligIds() ? 'Tilføj vare … fx smør' : 'Tilføj vare …'}" autocomplete="off" enterkeyhint="done">
+      <div class="shop-add"><input id="shop-input" placeholder="${esc(T('shop.placeholder'))}" autocomplete="off" enterkeyhint="done">
         <button class="btn primary" data-act="shop-add" aria-label="Tilføj">${ic('plus')}</button></div>
       ${nemligIds() ? '<div class="nm-sugg" id="nm-sugg" hidden></div>' : ''}
       ${quick.length ? `<div class="chips shop-quick">${quick.map(q => `<button class="chip-btn" data-act="shop-quick" data-v="${esc(q)}">${ic('plus')}${esc(q)}</button>`).join('')}</div>` : ''}
@@ -667,7 +749,7 @@
     const today = eventsOn(new Date());
     const open = (App.shop || []).filter(i => i.status !== 'completed');
     return `<section class="card w-plan">
-      ${cardHead('cal', 'I dag', `<button class="link" data-act="nav" data-page="plan">Kalender ›</button>`)}
+      ${cardHead('cal', esc(T('home.today')), `<button class="link" data-act="nav" data-page="plan">Kalender ›</button>`)}
       ${cals.length ? (today.length ? `<div class="agenda mini">${today.slice(0, 3).map(eventRow).join('')}</div>` : '<div class="ev empty">Intet i kalenderen i dag</div>') : ''}
       ${sid ? `<button class="shop-line" data-act="nav" data-page="shop">${ic('cart')}<b>${open.length}</b>&nbsp;${open.length === 1 ? 'vare' : 'varer'} på indkøbslisten</button>` : ''}
       ${nemligLine()}
@@ -1162,20 +1244,20 @@
     const custom = d.due && !dues.some(([v]) => v === d.due);
     return `<div class="todo-wrap">
       <section class="card todo-card">
-        ${cardHead('list', 'To-do for de voksne')}
+        ${cardHead('list', esc(T('todo.title')))}
         <div class="seg todo-filter">${[['', 'Alle'], ...A.map(a => [a.name, esc(a.name)])].map(([v, l]) =>
           `<button class="${d.who === v ? 'on' : ''}" data-act="todo-who" data-v="${esc(v)}">${l} <small>${n(v)}</small></button>`).join('')}</div>
         <div class="todo-new">
-          <div class="shop-add"><input id="todo-input" placeholder="Hvad skal huskes? Fx ring til tandlægen" autocomplete="off" enterkeyhint="done" value="${esc(d.text)}">
+          <div class="shop-add"><input id="todo-input" placeholder="${esc(T('todo.placeholder'))}" autocomplete="off" enterkeyhint="done" value="${esc(d.text)}">
             <button class="btn primary" data-act="todo-add" aria-label="Tilføj">${ic('plus')}</button></div>
           <div class="todo-opts">
-            <div class="todo-opt"><span>Til</span>${A.map(a => pick('to', a.name, person(a), a.color)).join('')}${pick('to', '', 'Alle voksne', 'var(--accent)')}</div>
-            <div class="todo-opt"><span>Fra</span>${A.map(a => pick('from', a.name, person(a), a.color)).join('')}</div>
-            <div class="todo-opt"><span>Frist</span>${dues.map(([v, l]) => pick('due', v, l, 'var(--accent)')).join('')}
+            <div class="todo-opt"><span>${esc(T('todo.to'))}</span>${A.map(a => pick('to', a.name, person(a), a.color)).join('')}${pick('to', '', esc(T('todo.all')), 'var(--accent)')}</div>
+            <div class="todo-opt"><span>${esc(T('todo.from'))}</span>${A.map(a => pick('from', a.name, person(a), a.color)).join('')}</div>
+            <div class="todo-opt"><span>${esc(T('todo.due'))}</span>${dues.map(([v, l]) => pick('due', v, l, 'var(--accent)')).join('')}
               <label class="tchip tdate ${custom ? 'on' : ''}" style="--ec:var(--accent)">${ic('cal')}<input type="date" id="todo-date" value="${custom ? d.due : ''}" aria-label="Vælg dato"></label></div>
           </div>
         </div>
-        <div class="todo-list">${open.map(todoRow).join('') || `<div class="empty">${d.who ? `Intet på listen til ${esc(d.who)} 🎉` : 'Ingen to-dos – nyd det 🎉'}</div>`}
+        <div class="todo-list">${open.map(todoRow).join('') || `<div class="empty">${d.who ? `Intet på listen til ${esc(d.who)} 🎉` : esc(T('todo.empty'))}</div>`}
           ${done.length ? `<div class="shop-done-h">Klaret (${done.length}) <button class="link" data-act="todo-clear">Ryd</button></div>
             ${done.map(todoRow).join('')}` : ''}
         </div>
@@ -1185,7 +1267,7 @@
 
   function todoRow(t) {
     const due = !t.done && dueInfo(t.due);
-    const to = t.to ? `<span class="todo-to" style="--ec:${adultColor(t.to)}"><b class="dot"></b>${esc(t.to)}</span>` : '<span class="todo-to all">Alle voksne</span>';
+    const to = t.to ? `<span class="todo-to" style="--ec:${adultColor(t.to)}"><b class="dot"></b>${esc(t.to)}</span>` : `<span class="todo-to all">${esc(T('todo.all'))}</span>`;
     const from = t.from && t.from !== t.to ? `<span>fra ${esc(t.from)}</span>` : '';
     return `<div class="todo-item ${t.done ? 'done' : ''} ${due ? due.cls : ''}" style="--ec:${t.to ? adultColor(t.to) : 'var(--accent)'}">
       <button class="todo-check" data-act="todo-toggle" data-id="${t.id}" aria-label="${t.done ? 'Fortryd' : 'Klaret'}"><i>${t.done ? ic('check') : ''}</i></button>
@@ -1212,7 +1294,7 @@
     Store.upsert('todos', { id: Store.uid(), title: cap(title), to: d.to, from: d.from, due: d.due, note: '', at: Date.now(), done: 0 });
     d.text = ''; d.due = '';
     FX.sound('tap');
-    toast(`✓ Tilføjet${d.to ? ' til ' + d.to : ''}`);
+    toast(`✓ Tilføjet til ${d.to || T('todo.all').toLowerCase()}`);
     render();
   }
 
@@ -1228,7 +1310,7 @@
       <label class="field"><span>Hvad</span><input name="title" autocomplete="off" value="${esc(t.title)}"></label>
       <div class="field"><span>Til</span><div class="who-pick">
         ${A.map(a => chip('to', a.name, `<b class="dot"></b>${esc(a.name)}`, a.color, t.to === a.name)).join('')}${extra('to', t.to)}
-        ${chip('to', '', 'Alle voksne', 'var(--accent)', !t.to)}</div></div>
+        ${chip('to', '', esc(T('todo.all')), 'var(--accent)', !t.to)}</div></div>
       <div class="field"><span>Fra</span><div class="who-pick">
         ${chip('from', '', 'Ingen', 'var(--line)', !t.from)}
         ${A.map(a => chip('from', a.name, `<b class="dot"></b>${esc(a.name)}`, a.color, t.from === a.name)).join('')}${extra('from', t.from)}</div></div>
@@ -1409,7 +1491,7 @@
   /* ================= MUSIK & TV ================= */
   function musicWidget(compact) {
     const ha = App.ha, s = ha.get(cfg().spotify);
-    const head = cardHead('music', 'Spotify', compact ? `<button class="link" data-act="nav" data-page="media">Mere ›</button>` : '');
+    const head = cardHead('music', esc(T('media.music')), compact ? `<button class="link" data-act="nav" data-page="media">Mere ›</button>` : '');
     if (!s) return head + notLinked('Vælg jeres Spotify-afspiller under Forældre → Integrationer.');
     const a = s.attributes, playing = s.state === 'playing';
     const pic = ha.picture(a.entity_picture);
@@ -1521,7 +1603,7 @@
       <section class="card media-player">${musicWidget(false)}</section>
       <div class="media-col">
         <section class="card media-stream">
-          ${cardHead('tv', 'Streaming')}
+          ${cardHead('tv', esc(T('media.stream')))}
           <div class="stream-grid big">${streams().map(streamTile).join('')}</div>
           <p class="hint">${tv ? `Tryk på en tjeneste for at starte den på <b>${esc(tv.attributes.friendly_name || 'TV’et')}</b> eller her på skærmen.` :
             'Tip: Forbind jeres Google TV / Chromecast i Home Assistant, så kan I starte Netflix & co. direkte på TV’et herfra.'}</p>
@@ -1543,7 +1625,7 @@
     const key = (k, icon, cls = '', label = '') =>
       `<button class="rk ${cls}" data-act="tvkey" data-k="${k}" aria-label="${label || k}">${icon}</button>`;
     return `<section class="card remote-card">
-      ${cardHead('tv', `Fjernbetjening · ${esc(tv.attributes.friendly_name || 'TV')}`,
+      ${cardHead('tv', `${esc(T('media.remote'))} · ${esc(tv.attributes.friendly_name || 'TV')}`,
         `<button class="rk power ${on ? 'on' : ''}" data-act="tvkey" data-k="POWER" aria-label="Tænd/sluk">${ic('power')}</button>`)}
       <div class="remote">
         <div class="r-now">${on ? `Kører nu: <b>${esc(APP_NAMES[act] || act || '–')}</b>` : 'TV’et er slukket'}</div>
@@ -1711,7 +1793,7 @@
     const ls = lightList(), on = ls.filter(l => l.state === 'on');
     const fav = String(cfg().scenes || '').split(/[\s,]+/).filter(Boolean).map(id => App.ha.get(id)).filter(Boolean);
     const scenes = (fav.length ? fav : moods()).slice(0, 6);
-    return `${cardHead('bulb', 'Lys', `<button class="link" data-act="nav" data-page="house">Alle ›</button>`)}
+    return `${cardHead('bulb', esc(T('house.lights')), `<button class="link" data-act="nav" data-page="house">Alle ›</button>`)}
       ${!ls.length && !scenes.length ? notLinked('Ingen lys fundet i Home Assistant endnu.') : `
       <div class="lights-sum"><b>${on.length}</b><span>af ${ls.length} lys tændt</span></div>
       <div class="scene-grid">${scenes.map(sceneBtn).join('')}</div>
@@ -1754,12 +1836,12 @@
     const extras = cfg().extras.split(/[\s,]+/).filter(id => id && App.ha.get(id));
     const on = ls.filter(l => l.state === 'on').length;
     return `<div class="house">
-      ${scenes.length ? `<section class="card">${cardHead('sparkle', 'Stemninger')}<div class="scene-grid wide">${scenes.map(sceneBtn).join('')}</div></section>` : ''}
-      <section class="card">${cardHead('bulb', `Lys <span class="muted-n">${on} tændt</span>`,
+      ${scenes.length ? `<section class="card">${cardHead('sparkle', esc(T('house.scenes')))}<div class="scene-grid wide">${scenes.map(sceneBtn).join('')}</div></section>` : ''}
+      <section class="card">${cardHead('bulb', `${esc(T('house.lights'))} <span class="muted-n">${on} tændt</span>`,
         `<button class="btn ghost sm" data-act="all-off" ${on ? '' : 'disabled'}>${ic('power')}Sluk alle</button>`)}
         ${ls.length ? `<div class="light-grid">${ls.map(lightTile).join('')}</div>` : notLinked('Ingen lys fundet. Tilføj fx WiZ eller Google Home-enheder i Home Assistant.')}
       </section>
-      ${extras.length ? `<section class="card">${cardHead('sparkle', 'Andre enheder')}<div class="extra-grid">${extras.map(extraTile).join('')}</div></section>` : ''}
+      ${extras.length ? `<section class="card">${cardHead('sparkle', esc(T('house.extras')))}<div class="extra-grid">${extras.map(extraTile).join('')}</div></section>` : ''}
     </div>`;
   }
 
@@ -1768,8 +1850,8 @@
 
   function pageParent() {
     if (!parentOk()) return `<div class="card empty big">🔒 Forældre-delen er låst. <button class="btn primary" data-act="nav" data-page="parent">Lås op</button></div>`;
-    const tabs = [['kids', 'Børn'], ['tasks', 'Opgaver'], ['rewards', 'Belønninger'], ['integrations', 'Integrationer'], ['screen', 'Skærm & backup']];
-    const body = { kids: pKids, tasks: pTasks, rewards: pRewards, integrations: pIntegrations, screen: pScreen }[App.parentTab]();
+    const tabs = [['kids', 'Børn'], ['tasks', 'Opgaver'], ['rewards', 'Belønninger'], ['integrations', 'Integrationer'], ['look', 'Udseende'], ['screen', 'Skærm & backup']];
+    const body = { kids: pKids, tasks: pTasks, rewards: pRewards, integrations: pIntegrations, look: pLook, screen: pScreen }[App.parentTab]();
     return `<div class="parent">
       <div class="p-head">
         <div class="seg">${tabs.map(([id, l]) => `<button class="${App.parentTab === id ? 'on' : ''}" data-act="ptab" data-tab="${id}">${l}</button>`).join('')}</div>
@@ -2020,10 +2102,47 @@
     </div>`;
   }
 
+  function pLook() {
+    const c = cfg(), groups = [...new Set(TEXTS.map(([g]) => g))];
+    return `<div class="p-section">
+      <h3>Overblik</h3>
+      <p class="muted">Bestem rækkefølgen og bredden på kortene på Overblik, og vis eller skjul dem (fx to-do eller indkøbslisten). Gemmes for hver skærm for sig, så tavlen og iPad'en kan se forskellige ud.</p>
+      <div class="row"><button class="btn primary" data-act="hw-edit">${ic('edit')}Tilpas Overblik</button>
+        ${c.homeLayout ? '<button class="btn ghost" data-act="hw-reset">Nulstil til standard</button>' : ''}</div>
+    </div>
+    ${themeSection(c)}
+    ${saverSection(c)}
+    <div class="p-section">
+      <h3>Tekster på tavlen</h3>
+      <p class="muted">Ret overskrifter og faste tekster. Tomt felt = standardteksten (vist i feltet). Gælder alle skærme.</p>
+      ${groups.map(g => `<div class="theme-group"><span>${esc(g)}</span><div class="form-grid">
+        ${TEXTS.filter(([x]) => x === g).map(([, k, d]) => `<label class="field"><span>${esc(d)}</span>
+          <input data-text-key="${k}" value="${esc((c.texts || {})[k] || '')}" placeholder="${esc(d)}" maxlength="60" autocomplete="off"></label>`).join('')}
+      </div></div>`).join('')}
+    </div>`;
+  }
+
+  const SAVERS = [
+    ['clock', 'Stort ur', 'Ur, dato, vejr og børnenes opgaver'],
+    ['analog', 'Analogt ur', 'Et klassisk urskive-ur med vejret'],
+    ['agenda', 'Dagens overblik', 'Ur, dagens aftaler og de voksnes to-dos'],
+    ['season', 'Årstid', 'Ur oven på temaets farver og animation'],
+    ['dim', 'Nat (dæmpet)', 'Kun et lille, svagt ur – skåner skærmen'],
+  ];
+  function saverSection(c) {
+    const cur = c.saverStyle || 'clock';
+    return `<div class="p-section">
+      <h3>Pauseskærm</h3>
+      <p class="muted">Vælges for hver skærm for sig. Hvornår den starter, sættes under <b>Skærm & backup</b>.</p>
+      <div class="theme-grid">${SAVERS.map(([id, name, sub]) => `<button class="saver-card ${cur === id ? 'on' : ''}" data-act="saver-style" data-id="${id}">
+        <span class="sc-prev sc-${id}"></span><b>${name}</b><small>${sub}</small></button>`).join('')}</div>
+      <div class="row"><button class="btn ghost" data-act="saver-test">${ic('expand')}Vis pauseskærmen nu</button></div>
+    </div>`;
+  }
+
   function pScreen() {
     const c = cfg();
     return `
-    ${themeSection(c)}
     <div class="p-section">
       <h3>Vejr</h3>
       <div class="row"><input id="city" value="${esc(c.weather.name)}" placeholder="Søg efter by…" autocomplete="off">
@@ -2319,29 +2438,74 @@
     App.page = 'home';
     render();
     $('#saver').classList.add('on');
+    document.body.classList.add('saver-on');
     renderSaver();
     clearInterval(driftT);
     driftT = setInterval(() => {
       $('#sv-inner').style.transform = `translate(${(Math.random() - 0.5) * 12}vw, ${(Math.random() - 0.5) * 10}vh)`;
     }, 60e3);
   }
-  function renderSaver() {
-    const now = new Date(), w = App.weather;
-    $('#sv-clock').textContent = clockText(now);
-    $('#sv-date').textContent = dateText(now);
-    $('#sv-weather').innerHTML = w?.daily ? w.daily.time.slice(0, 4).map((d, i) => {
+  function svWeather(n) {
+    const w = App.weather;
+    return w?.daily ? `<div class="sv-weather">${w.daily.time.slice(0, n).map((d, i) => {
       const [emo] = WMO(w.daily.weather_code[i]);
       const day = i === 0 ? 'I dag' : cap(new Date(d + 'T12:00').toLocaleDateString('da-DK', { weekday: 'short' }).replace('.', ''));
       return `<div><span>${day}</span><b>${emo}</b><span>${Math.round(w.daily.temperature_2m_max[i])}° / ${Math.round(w.daily.temperature_2m_min[i])}°</span></div>`;
-    }).join('') : '';
-    $('#sv-kids').innerHTML = S().kids.map(k => {
+    }).join('')}</div>` : '';
+  }
+  function svKids() {
+    return `<div class="sv-kids">${S().kids.map(k => {
       const p = Store.progress(k.id);
       return `<div class="sv-kid" style="--kc:${k.color}"><span class="mini-av">${avatar(k)}</span>${esc(k.name)}
         <b>${p.total ? (p.all ? '✓' : `${p.done}/${p.total}`) : '–'}</b></div>`;
-    }).join('');
+    }).join('')}</div>`;
+  }
+  function svAnalog() {
+    const ticks = Array.from({ length: 12 }, (_, i) => `<line x1="50" y1="${i % 3 ? 7 : 5}" x2="50" y2="${i % 3 ? 10 : 13}" transform="rotate(${i * 30} 50 50)"/>`).join('');
+    return `<svg class="sv-analog" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="47" class="face"/>
+      <g class="ticks">${ticks}</g>
+      <line id="sv-h" x1="50" y1="50" x2="50" y2="27" class="hh"/><line id="sv-m" x1="50" y1="50" x2="50" y2="15" class="mh"/>
+      <line id="sv-s" x1="50" y1="56" x2="50" y2="12" class="sh"/><circle cx="50" cy="50" r="2.2" class="pin"/></svg>`;
+  }
+  function svAgenda() {
+    const today = eventsOn(new Date()).slice(0, 5), todos = todoOpen().slice(0, 5);
+    const ev = e => {
+      const allDay = /^\d{4}-\d{2}-\d{2}$/.test(e.start), look = evLook(e);
+      return `<li style="--ec:${look.color}"><span>${allDay ? 'Hele dagen' : hm(parseWhen(e.start))}</span>${esc(e.summary || '')}</li>`;
+    };
+    return `<div class="sv-cols">
+      <div class="sv-col"><h4>${esc(T('home.today'))}</h4><ul>${today.map(ev).join('') || '<li class="none">Intet i kalenderen</li>'}</ul></div>
+      ${todos.length ? `<div class="sv-col"><h4>${esc(T('todo.title'))}</h4><ul>${todos.map(t =>
+        `<li style="--ec:${t.to ? adultColor(t.to) : 'var(--accent)'}"><span>${esc(t.to || T('todo.all'))}</span>${esc(t.title)}</li>`).join('')}</ul></div>` : ''}
+    </div>`;
+  }
+  function renderSaver() {
+    const now = new Date(), st = cfg().saverStyle || 'clock', sv = $('#saver');
+    sv.dataset.style = st; document.body.dataset.saverStyle = st;
+    const clock = `<div class="sv-clock" id="sv-clock">${clockText(now)}</div><div class="sv-date">${esc(dateText(now))}</div>`;
+    const hint = `<div class="sv-hint">${esc(T('saver.hint'))}</div>`;
+    $('#sv-inner').innerHTML = {
+      clock: () => clock + svWeather(4) + svKids() + hint,
+      analog: () => svAnalog() + `<div class="sv-date">${esc(dateText(now))}</div>` + svWeather(4) + hint,
+      agenda: () => clock + svWeather(3) + svAgenda() + svKids(),
+      season: () => `<div class="sv-deco">${Theme.current.deco}</div>` + clock + svWeather(4) + hint,
+      dim: () => `<div class="sv-clock" id="sv-clock">${clockText(now)}</div>`,
+    }[st]?.() || clock;
+    saverTick(now);
+  }
+  function saverTick(now) {
+    const c = $('#sv-clock'); if (c) c.textContent = clockText(now);
+    const h = $('#sv-h');
+    if (h) {
+      const s = now.getSeconds(), m = now.getMinutes() + s / 60, hr = (now.getHours() % 12) + m / 60;
+      h.setAttribute('transform', `rotate(${hr * 30} 50 50)`);
+      $('#sv-m').setAttribute('transform', `rotate(${m * 6} 50 50)`);
+      $('#sv-s').setAttribute('transform', `rotate(${s * 6} 50 50)`);
+    }
   }
   $('#saver').addEventListener('click', () => {
     $('#saver').classList.remove('on');
+    document.body.classList.remove('saver-on');
     clearInterval(driftT);
     resetIdle();
   });
@@ -2394,6 +2558,29 @@
     'nm-search': () => nemligSearch(),
     'nm-basket': () => nemligBasket(),
     'nm-qr': () => nemligQr(),
+    'hw-edit': () => { App.homeEdit = true; App.parentUntil = 0; nav('home'); },
+    'hw-done': () => { App.homeEdit = false; FX.sound('tap'); render(); toast('Overblik gemt ✓'); },
+    'hw-reset': async () => {
+      if (!await confirmDialog('Nulstil Overblik?', 'Kortene får deres oprindelige plads og størrelse.', 'Nulstil')) return;
+      Store.setPath('settings.homeLayout', null); render();
+    },
+    'hw-move': el => {
+      const L = homeLayout(), i = +el.dataset.i, j = i + +el.dataset.d;
+      if (j < 0 || j >= L.length) return;
+      [L[i], L[j]] = [L[j], L[i]]; saveHomeLayout(L); FX.sound('tap'); render();
+    },
+    'hw-size': el => {
+      const L = homeLayout(), w = L[+el.dataset.i], v = HW_SIZES.map(([x]) => x);
+      const k = v.reduce((b, x, i) => (Math.abs(x - w.sp) < Math.abs(v[b] - w.sp) ? i : b), 0);
+      w.sp = v[Math.max(0, Math.min(v.length - 1, k + +el.dataset.d))];
+      saveHomeLayout(L); FX.sound('tap'); render();
+    },
+    'hw-hide': el => { const L = homeLayout(), w = L[+el.dataset.i]; w.hide = !w.hide; saveHomeLayout(L); FX.sound('tap'); render(); },
+    'saver-style': el => {
+      Store.setPath('settings.saverStyle', el.dataset.id);
+      FX.sound('tap'); render();
+    },
+    'saver-test': () => { const back = App.parentTab; showSaver(); App.parentTab = back; },
     theme: el => {
       Store.setPath('settings.theme', el.dataset.id);
       applySettings(); FX.sound('tap'); render();
@@ -2714,6 +2901,12 @@
       if (/^settings\.(sound|lite)$/.test(el.dataset.bind)) applySettings();
       if (el.dataset.bind === 'settings.saverMin') resetIdle();
       if (el.dataset.bind === 'settings.sync') { Sync.attach(App.ha); render(); }
+      toast('Gemt ✓');
+    } else if (el.dataset.textKey) {
+      const t = { ...(cfg().texts || {}) }, v = el.value.trim();
+      if (v && v !== TEXT_DEF[el.dataset.textKey]) t[el.dataset.textKey] = v; else delete t[el.dataset.textKey];
+      Store.setPath('settings.texts', t);
+      renderTopbar();
       toast('Gemt ✓');
     } else if (el.dataset.navName) {
       const names = { ...(cfg().navNames || {}) }, v = el.value.trim();
