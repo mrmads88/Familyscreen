@@ -1145,3 +1145,5 @@ body.hw-dragging .hw:not(.dragging) { transition: transform .2s; }
 .photo-help > b { display: flex; align-items: center; gap: .45rem; }
 .photo-help ol { margin: 0; padding-left: 1.3rem; display: flex; flex-direction: column; gap: .3rem; color: var(--muted); }
 .photo-help ol b { color: var(--text); }
+
+.chip-btn.here { border-style: dashed; }

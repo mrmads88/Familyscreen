@@ -30,6 +30,7 @@
     prev: '<path d="M19 5v14L9 12z" fill="currentColor" stroke="none"/><path d="M5.5 5v14"/>',
     music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
     vol: '<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>',
+    tablet: '<rect x="4.5" y="2.5" width="15" height="19" rx="2.5"/><path d="M10.5 18.5h3"/>',
     speaker: '<rect x="5" y="2.5" width="14" height="19" rx="3"/><circle cx="12" cy="14" r="3.5"/><circle cx="12" cy="7" r="1"/>',
     bolt: '<path d="M13 2 4.5 13.5h6.5L10 22l8.5-11.5H12z"/>',
     plug: '<path d="M9 2v5M15 2v5M6 7h12v4a6 6 0 0 1-12 0zM12 17v5"/>',
@@ -1688,10 +1689,9 @@
         </div>
       </div>
       ${!compact && casts.length ? `<h4 class="sub-title">Afspil på</h4><div class="chips">${casts.map(c => {
-          const n = c.attributes.friendly_name || c.entity_id;
-          const on = n === a.source || (!a.source && c.entity_id === cfg().speaker);
-          return `<button class="chip-btn ${on ? 'on' : ''}" data-act="speaker" data-id="${c.entity_id}" data-name="${esc(n)}">${ic('speaker')}${esc(n)}</button>`;
-        }).join('')}</div>`
+          const on = c.name === a.source || (!a.source && c.id === cfg().speaker);
+          return `<button class="chip-btn ${on ? 'on' : ''}" data-act="speaker" data-id="${c.id}" data-name="${esc(c.name)}">${ic(c.mobile ? 'tablet' : 'speaker')}${esc(c.name)}</button>`;
+        }).join('')}${isIOS() && !casts.some(c => c.mobile && c.name === a.source) ? `<button class="chip-btn here" data-act="spotify-here">${ic('tablet')}Denne skærm</button>` : ''}</div>`
       : !compact && speakers.length ? `<h4 class="sub-title">Afspil på</h4><div class="chips">${speakers.map(src =>
         `<button class="chip-btn ${src === a.source ? 'on' : ''}" data-act="source" data-src="${esc(src)}">${ic('speaker')}${esc(src)}</button>`).join('')}</div>` : ''}
       ${!compact && playlists.length ? `<h4 class="sub-title">Hurtig-playlister</h4><div class="playlists">${playlists.map(([n, u], i) =>
@@ -1717,17 +1717,27 @@
   };
   /* ---------- Spotcast: start/flyt Spotify på Google Cast-højttalere ---------- */
   const hasSpotcast = () => Object.keys(App.ha.states).some(id => /^(media_player|sensor)\..*spotcast/.test(id));
+  // alle steder Spotify kan spille: Google Cast-højttalere + Spotify Connect-enheder (iPad, telefoner …),
+  // som Spotcast laver som media_player.<navn>_<konto>_spotcast, når Spotify-appen har været åben på dem
   function castSpeakers() {
     if (!hasSpotcast()) return [];
     const tvMp = String(cfg().tv || '').replace(/^remote\./, 'media_player.');
-    const seen = new Set();
-    return App.ha.list('media_player').filter(s => {
+    const seen = new Set(), out = [];
+    App.ha.list('media_player').forEach(s => {
       const n = s.attributes.friendly_name;
-      if (!n || /spotify|spotcast/.test(s.entity_id) || s.entity_id === tvMp || s.state === 'unavailable' || seen.has(n)) return false;
-      seen.add(n);
-      return true;
+      if (!n || /spotify|spotcast/.test(s.entity_id) || s.entity_id === tvMp || s.state === 'unavailable' || seen.has(n.toLowerCase())) return;
+      seen.add(n.toLowerCase());
+      out.push({ id: s.entity_id, name: n });
     });
+    App.ha.list('media_player').forEach(s => {
+      const a = s.attributes, n = a.name;
+      if (!/_spotcast$/.test(s.entity_id) || !n || s.state === 'unavailable' || a.is_restricted || seen.has(n.toLowerCase())) return;
+      seen.add(n.toLowerCase());
+      out.push({ id: s.entity_id, name: n, mobile: /tablet|smartphone|computer/i.test(a.type || '') });
+    });
+    return out;
   }
+  const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   // familiens egne Spotify-playlister (via Spotcasts websocket-kommando), hentes højst hver 30. min.
   async function loadPlaylists(force) {
     if (App.ha.isDemo || !App.ha.send || !hasSpotcast()) return;
@@ -1749,10 +1759,10 @@
   function targetSpeaker() {
     const casts = castSpeakers();
     const src = App.ha.get(cfg().spotify)?.attributes?.source;
-    return casts.find(c => c.attributes.friendly_name === src)?.entity_id
-      || casts.find(c => c.entity_id === cfg().speaker)?.entity_id
-      || casts.find(c => /k.kken|kitchen/i.test(c.entity_id))?.entity_id
-      || casts[0]?.entity_id;
+    return casts.find(c => c.name === src)?.id
+      || casts.find(c => c.id === cfg().speaker)?.id
+      || casts.find(c => /k.kken|kitchen/i.test(c.id))?.id
+      || casts[0]?.id;
   }
 
   const streams = () => cfg().streaming.filter(s => s.on);
@@ -2853,7 +2863,7 @@
       else { const t = uri.match(/^spotify:(playlist|album|track|artist):/); if (t) type = t[1]; }
       const spk = targetSpeaker();
       if (spk) {
-        const name = App.ha.get(spk)?.attributes?.friendly_name || '';
+        const name = castSpeakers().find(c => c.id === spk)?.name || '';
         if (await call('spotcast', 'play_media', { media_player: { entity_id: spk }, spotify_uri: uri }))
           toast(`🎵 Afspiller ${el.dataset.name} på ${name}`);
       } else if (await call('media_player', 'play_media', { entity_id: cfg().spotify, media_content_id: uri, media_content_type: type === 'track' ? 'music' : type }))
@@ -2865,6 +2875,13 @@
       FX.sound('tap');
       if (await call('spotcast', 'transfer_playback', { media_player: { entity_id: el.dataset.id } }))
         toast(`🔈 Musikken flyttes til ${el.dataset.name}`);
+    },
+    // iPad/iPhone: Spotify kan ikke spille i selve browseren på iOS, så vi åbner Spotify-appen.
+    // Så dukker skærmen op under "Afspil på", og musikken kan flyttes og styres herfra.
+    'spotify-here': () => {
+      toast('Spotify åbner – kom tilbage til tavlen, og tryk på denne skærm under “Afspil på”', 'ok');
+      App.plLoaded = 0;
+      setTimeout(() => { location.href = 'spotify:'; }, 600);
     },
     stream: onStream,
     'shop-add': () => { const i = $('#shop-input'); const v = i?.value; if (i) i.value = ''; shopAdd(v); },
